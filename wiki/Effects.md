@@ -175,7 +175,7 @@ Mode 7 is a perspective plane, named after the SNES graphics mode that drew raci
 
 **Look:** streaks and beams pouring toward or away from a horizon line, like a floor or ceiling rushing past. The
 perspective is applied to the fed-back picture every frame, so it becomes a flow toward the vanishing line rather
-than a textured floor (for that, see the [floor](#floor-full-amount) program).
+than a textured floor (for that, see the [floor](#floor) program).
 
 **Moved by:** drift of the tilt and its cap; the brain places the horizon from the tilt.
 
@@ -519,7 +519,7 @@ through `_light.inc`.
 **Parameters, all walked:** P0 wavelength (150 .. 800 at 1080p; dense waves lose the picture's coherence), P1
 speed, P2 sideways amplitude, P3 bob, P4 stretch, P5 shading. P13 beat.
 
-### floor (full amount)
+### floor
 
 ![floor: the picture laid out as a receding floor](images/shots/floor.jpg)
 
@@ -536,8 +536,8 @@ lightens toward the distance.
 **Parameters:** P0 horizon (axis field), P1 K (depth field, `7500 << depth` scaled to the mode; in reduced-flash
 mode raised so the nearest ground stretches the picture at most 8x), P2 speed (camera-speed field), P3 pan
 (walked, +/-1200 px at 1080p), P4 fog, P5 margin at the vanishing line, P6 corridor (corridor field).
-**Why full amount:** a partial amount would blend each line with the plain picture, so the floor's rows would
-stand still and fold back.
+**Always at full strength** (calm music does not turn it down): a partial amount would blend each line with the
+plain picture, so the floor's rows would stand still and fold back.
 
 ### parallax
 
@@ -588,7 +588,7 @@ pushes it and tension scales it.
 **Parameters (drift fields):** P0 axis, P1 radius (depth field), P2 camera (camera-speed field), P3 travel
 (travel field: 0 parked, otherwise rows per frame).
 
-### glass (full amount)
+### glass
 
 ![glass: the picture seen through a horizontal glass rod](images/shots/glass.jpg)
 
@@ -598,6 +598,8 @@ squeezed toward the rim. The rim catches the light (a Fresnel-like table rising 
 put, so while the rod moves, its camera holds. Rows use the plain repeat (`FETCH = 1`), because the mirrored one would
 turn the surface backwards.
 **Parameters:** as drum, plus P4 magnification (fixed per appearance, 128 .. 384 / 256).
+**Always at full strength** (calm music does not turn it down): a partial amount would blend each line with the
+plain picture and fold the picture inside the rod.
 
 ### lens
 
@@ -641,7 +643,7 @@ upright.
 **Parameters (drift fields):** P0 n (2, 3, 4, 4 from the depth field), P1 variant (side field), P2 camera
 (camera-speed field).
 
-### kaleido (full amount)
+### kaleido
 
 ![kaleido](images/shots/kaleido.jpg)
 
@@ -654,9 +656,10 @@ the chamber is the motion, since turning live would step at cell resolution. Row
 walks their longer window. The vignette is the per-pixel second-order light ramp.
 **Parameters, all fixed per appearance:** P0 angle, P1 zoom (192 .. 384 / 256), P2 shear, P3 / P4 chamber size,
 P5 vignette, P6 / P7 chamber position.
-**Why full amount:** a partial amount would stretch the tube to about 5x its height.
+**Always at full strength** (calm music does not turn it down): a partial amount would stretch the tube to about
+5x its height.
 
-### radial (full amount)
+### radial
 
 ![radial kaleidoscope](images/shots/radial.jpg)
 
@@ -671,10 +674,13 @@ mirror it.
 - A round vignette sits about the centre.
 - The amount blends every wedge toward plain.
 
+**Always at full strength** (calm music does not turn it down): a partial amount would blend the wedges with the
+plain picture and fold the mirror pattern.
+
 **Parameters:** P2 mirrors (2 .. 6), P3 mirrors' turn, P4 / P5 centre, P14 vignette (all fixed per appearance).
 P0 and P1 are held at 0 and 256 so the opening stays unaltered.
 
-### prism (full amount)
+### prism
 
 ![prism kaleidoscope](images/shots/prism.jpg)
 
@@ -689,6 +695,8 @@ base triangle's picture.
 - Row mode, with bands staged like radial's.
 - The amount grows the triangles and eases the picture's turn, zoom and point back to plain: at amount 0 the base
   triangle covers the screen, and as the amount rises the mirrors close in from outside.
+
+**Always at full strength** (calm music does not turn it down), so the triangles keep their full number and size.
 
 **Parameters, all fixed per appearance:** P0 the picture's turn, P1 zoom, P2 triangle height, P3 mirror angle
 (0 or 30 degrees), P4 / P5 centre, P6 / P7 the picture's point at the centre, P14 vignette.
@@ -807,7 +815,7 @@ rolling with travel, rolling to a new axis, spinning only when parked).
 **Parameters (drift fields, in pixels):** P16 axis, P17 radius (depth field), P18 camera, P19 travel, P20 light
 hand-off (0 under radial).
 
-### vglass (full amount)
+### vglass
 
 ![vglass: a vertical glass rod](images/shots/vglass.jpg)
 
@@ -819,6 +827,8 @@ pieces fitted to glass's table: `228 + 41 t^2` inside, then a steep rim to about
 camera holds, so the inverted picture streams through it at `(1 + m)/m` times the rod's speed. It keeps scratch
 values in the table at 192 and above.
 **Parameters:** as vdrum, plus P20 magnification (fixed per appearance, 128 .. 384 / 256), P21 light hand-off.
+**Always at full strength** (calm music does not turn it down): a partial amount would blend each line with the
+plain picture and fold the picture inside the rod.
 
 ### mirror
 
