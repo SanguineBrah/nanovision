@@ -275,7 +275,7 @@ Engine address space:
 | Address | Contents |
 |---|---|
 | 0..767 | program (32-bit instructions) |
-| 768..1023 | table (low 16 bits used) |
+| 768..1023 | table (`TBL` reads the low 24 bits; the loaders write 16-bit values) |
 | 1024..1055 | parameters P0..P31 (16 bits) |
 | 1056, 1057, 1058 | entry addresses of the FRAME, ROW and LINE programs |
 | 1059 | control: `[0]` run, `[1]` rows on |

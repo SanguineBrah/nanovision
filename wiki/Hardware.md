@@ -25,7 +25,7 @@ MAX98357A amplifier. The FPGA holds that amp in shutdown (pin 51 low), so a spea
 
 | PCM1808 pin | Tang Nano 20K header pin | FPGA pin | Notes |
 |---|---|---|---|
-| 5V (VCC) | J5 pin 1 | — | analog supply; 5 V gives the full input range |
+| 5V (VCC) | J5 pin 1 | — | analogue supply; 5 V gives the full input range |
 | 3.3V (VDD) | J6 pin 19 (or J5 pin 16) | — | digital supply: logic levels match the FPGA's 3.3 V I/O |
 | GND | J6 pin 20 (or J5 pins 2, 15) | — | |
 | MD0, MD1, FMT | GND | — | slave mode, I2S format |

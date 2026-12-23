@@ -68,8 +68,9 @@ near-regular intervals instead of in bursts.
 | 27, 28 | [7:0] signed | shift x, y: 1/16 cell per frame |
 | 30, 31 | [7:0] signed | centre: (GW/2 + 2·cx, GH/2 + cy) cells |
 
-**In the loop.** Couplings: modulation targets 8–13. The brain routes motion to the beat's phase
-(ramp and wave) rather than to level envelopes, so motion pulses with the tempo. While the flash
+**In the loop.** Couplings: modulation targets 8–13. Drift drives them from sources such as the Lorenz
+system, the LFOs or the beat's phase (ramp and wave); where a jump would pick a level envelope, it uses the
+beat's phase instead, so motion pulses with the tempo. While the flash
 governor is calming, zoom, rotation and shift are scaled down by >> 2, 4 or 6 according to the
 calm level (a fast transform reshuffles the picture, and a high mix alone cannot hold it still).
 

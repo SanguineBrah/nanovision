@@ -534,7 +534,7 @@ word) and 82 (high word, writes and advances); see [Register-Map](Register-Map.m
 |---|---|---|
 | **Mode 7 horizon** | 13 `[15:8]` | follows the tilt's sign: a floor (tilt ≥ 0) gets its horizon at the top, a ceiling at the bottom |
 | **Truchet beat pulse** | 23 `[5:4]` | on a trusted beat, line width +1 for 4 frames (not in reduced-flash mode). Tiles picked by the feedback picture never use the checkerboard. |
-| **Turbulence gusts** | 74 `[7:0]` | when `R_OSC[14:13]` (gust level 1..3) is set, the wind is multiplied by a wandering factor (±1, Q8). Trusted beats push it. It reverses roughly every 70 s (level 1) to 23 s (level 3). Loud music adds a level. Clamped ±40 in reduced-flash mode. |
+| **Turbulence gusts** | 74 `[7:0]` | when `R_OSC[14:13]` (gust level 1..3) is set, the wind is multiplied by a wandering factor (Q8, hovering about ±1, at most ±3). Trusted beats push it. It reverses roughly every 70 s (level 1) to 23 s (level 3). Loud music adds a level. Clamped ±40 in reduced-flash mode. |
 | **Music camera** | 31 `[15:11]`, 24 `[11:4]` | with `dr_music` (64 `[11:10]`) set and a display mode active: camera speed scaled by the tone; the mirror axis rides a sine over two beats, pulled into phase on each trusted beat and fading when beats stop. Speed ±2 in reduced-flash mode. |
 | **Portrait steering** | 89 `[3]`, `[7:6]`; 65; 85 `[3]` | while the music phase portrait is on and there is music: tonality picks one of four low-pass/auto settings (with hysteresis); onsets (kick/snare/hats, or a trusted beat) flash its light; the loudness ratio sets its density; noisiness picks the short window |
 | **Attractor light** | 65 `[7:0]` | if the attractor drew fewer points than its density asks (status `0x9D`), its light is boosted up to 3× |

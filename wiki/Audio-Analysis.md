@@ -98,8 +98,8 @@ refractory period of 3750 stream samples (155 ms), so there are at most ~6 hits 
 
 * **Noise gate with hysteresis:** the gate level is the larger of `R_AUDIO[15:10] × 64` and a fixed
   floor of 400 (about -38 dBFS; the default gate of 16 gives 1024, about -30 dBFS). The gate opens
-  when the level envelope rises above it and closes below 3/4 of it. While closed, every feature
-  reads 0 and `present` is 0.
+  when the level envelope rises above it and closes below 3/4 of it. While closed, the level and
+  band bytes read 0, `present` is 0, and no hit sets the beat byte (it decays to 0, below).
 * **Gain:** with AGC on (`R_AUDIO[0]`, default) the gain is a power of two that puts the recent
   peak near full scale: shift = 14 - msb(peak), at most 2^10, and none if the peak is under the
   gate. With AGC off it is the fixed shift `R_AUDIO[7:4]`.
@@ -138,13 +138,13 @@ Every 50 hops (0.5 s), starting 3 s after power-up:
 * **Octave guard:** a new period about 2× or 0.5× the current one (ratio 1.8..2.2 or 0.45..0.55)
   is adopted only after **6 consecutive votes** (3 s). Any other change of more than 15 % is
   adopted at once. Smaller changes move P a quarter of the way.
-* **Lock** (0..15) is 2 × best score / mean positive score, capped at 15.
+* **Lock** (0..15) is 2 × best score / (the sum of the positive scores / the number of candidates), capped at 15.
 
 ### Beat placement
 
 A dynamic-programming tracker keeps a cumulative score per hop:
 C[t] = onset[t] + max over τ in [P/2, 2P] of (C[t - τ] - penalty(τ / P)). The penalty table is
-smallest at τ = P. The latest maximum of C within one period marks the last beat, and the next
+smallest at τ = P. The maximum of C over the last period (the earliest, if tied) marks the last beat, and the next
 beat is predicted one period after it. A beat fires when time passes the prediction. Later
 predictions within P/4 of it are averaged in, so the phase is corrected smoothly.
 
@@ -316,7 +316,8 @@ When the music stops, these happen in order:
 * **After 60 s:** the energy axis no longer enters calm chapters, and the music phase portrait is
   switched off (`R_FORM[2]` cleared on the board), since it would draw only noise.
 
-Spectral features decay toward 0 and the audio bytes read 0 while the noise gate is closed.
+Spectral features decay toward 0. While the noise gate is closed, the level and band bytes read 0
+and the beat byte decays to 0.
 
 ## Feeding the results back to the FPGA
 

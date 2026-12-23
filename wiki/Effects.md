@@ -161,8 +161,10 @@ result every frame: a 2° rotation becomes a spiral, a slight blur becomes smoke
 **Look:** the whole picture zooming into or out of a point, spinning and sliding. A steady zoom gives a tunnel; zoom
 plus rotation gives a spiral vortex.
 
-**Moved by:** six modulation targets (zoom, rotation, shift x/y, centre x/y), routed to the beat's phase so the
-motion pulses with the tempo. A sub-cell dither lets very slow motion (less than half a cell per frame) move
+**Moved by:** six modulation targets (zoom, rotation, shift x/y, centre x/y), each driven by a source such as the
+Lorenz system, an LFO or the beat's phase. Where a drift jump would give one of them a level-like envelope (kick,
+snare, hats, structure governor), it uses the beat's phase instead, so the motion pulses with the tempo rather than
+pumping with the volume. A sub-cell dither lets very slow motion (less than half a cell per frame) move
 smoothly instead of freezing.
 
 Reduced flash: braked while calming. Details: [Feedback and Colour](Feedback-and-Colour.md#feedback-transform).
@@ -374,6 +376,8 @@ Draw conditions:
 - `pulse` and `equaliser` are **music-only**. They are not drawn in silence, and they glide out when the music
   stops.
 - `drops` is **calm-only**. It is drawn only while energy is below 128 and kept until energy reaches 144.
+- While drift has the feedback off (and reduced-flash mode is off), the row side draws only `rows_plain`, because
+  the other row programs fetch from the stored frames.
 - A draw only considers programs that can pair with the other side's current program (see
   [Pairing rules](#pairing-rules)).
 
