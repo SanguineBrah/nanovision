@@ -32,8 +32,8 @@ share one time base:
 | BCK  | clk / 24 | 3.094 MHz (64 fs) | bit clock; data changes on the falling edge, sampled on the rising edge |
 | LRCK | clk / 1536 | **48.34 kHz** (fs) | frame clock; low = left |
 
-The LCD build runs on the same 74.25 MHz clock, so the rates are identical there (only the ADC's
-header pins move; see [Hardware](Hardware.md)).
+The LCD build runs on the same 74.25 MHz clock, so the rates are identical there, and the ADC is
+wired to the same pins (see [Hardware](Hardware.md)).
 
 All three clocks are registered outputs (glitch-free) and are re-phased every LR frame so they
 can never drift apart. DOUT goes through a 3-flip-flop synchroniser and is sampled three clocks

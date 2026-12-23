@@ -189,8 +189,8 @@ Reduced flash: the stretch is capped; calming glides the tilt back to flat. Deta
 ![Turbulence smearing the automaton's diamonds like stirred paint](images/shots/turbulence.jpg)
 
 **Look:** the picture swirling and folding like stirred liquid or heat haze. With **meander** the lattice lines
-wander; with **storms** the turbulence appears only in some regions (picked by the noise field, the picture, the
-automaton, or a mix), giving patches of calm and gusty weather.
+wander; with **storms** the turbulence appears only in some regions (picked by the noise field; the hardware can also
+use the picture or the automaton, but drift does not), giving patches of calm and gusty weather.
 
 **Moved by:** its strength (a modulation target) and the brain's **gusts**: the wind speed jumps on locked beats,
 now and then reverses, and gets stronger with intense music.
