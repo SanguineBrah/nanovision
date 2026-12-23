@@ -123,7 +123,7 @@ Registers 6..9 are **Brain only: no flip-flops in the FPGA; reads return the las
 
 | # | Name | Bits | Meaning | Default |
 |---|---|---|---|---|
-| 11 | `R_FB` | `[0]` fb_enable, `[3:1]` fb_mode, `[4]` dither, `[6:5]` smooth, `[8]` m7, `[10:9]` m7_cap, `[11]` m7_fog, `[12]` m7_out | video feedback through the SDRAM. Mode: 0 mix, 1 max, 2 add (wrap), 3 xor, 4 difference, 5 key. `[4]` adds sub-cell motion (spread per-frame fraction). `[6:5]` output smoothing: 0 blocks, 1 horizontal, 2 bilinear. `[8]` Mode 7: feedback read through a perspective plane. `[10:9]` its shrink cap ×1.25 / 1.5 / 2 / 3. `[11]` fog. `[12]` unused (no effect). | `0x0053` |
+| 11 | `R_FB` | `[0]` fb_enable, `[3:1]` fb_mode, `[4]` dither, `[6:5]` smooth, `[8]` m7, `[10:9]` m7_cap, `[11]` m7_fog, `[12]` unused | video feedback through the SDRAM. Mode: 0 mix, 1 max, 2 add (wrap), 3 xor, 4 difference, 5 key. `[4]` adds sub-cell motion (spread per-frame fraction). `[6:5]` output smoothing: 0 blocks, 1 horizontal, 2 bilinear. `[8]` Mode 7: feedback read through a perspective plane. `[10:9]` its shrink cap ×1.25 / 1.5 / 2 / 3. `[11]` fog. | `0x0053` |
 | 12 | `R_FB_MIX` | `[7:0]` mix, `[15:8]` m7_tilt (signed) | feedback weight (mix) / CA reduction (add); Mode 7 tilt (> 0 floor, < 0 ceiling) | `0x0040` |
 | 13 | `R_FB_DECAY` | `[7:0]` decay, `[15:8]` m7_horizon | brightness per pass /256; Mode 7 horizon row × height / 256 | `0x00EA` |
 | 14 | `R_FB_ZOOM` | `[7:0]` signed | scale 1 + n/512 per frame (negative zooms in). **Mod. target 8** | -12 |
