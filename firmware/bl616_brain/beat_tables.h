@@ -1,4 +1,4 @@
-// Generated from the beat tracker's Python reference model (the tempo prior and the penalty table) -- don't edit.
+// The beat tracker's tables (the tempo prior and the penalty table), fitted offline and packed.
 #pragma once
 #include <stdint.h>
 // packed (beat.c unpacks them with nv_undelta2 into BT_PRIOR / BT_PEN)

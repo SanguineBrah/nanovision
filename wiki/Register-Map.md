@@ -334,4 +334,4 @@ reads return 0. Do not put new registers here.
 
 `0x80`, `0x81`, `0x82`, `0x83`, `0x92`, `0x93`, `0x94`, `0x95`, `0x97`, `0x98`, `0x99`, `0xA0`,
 `0x9D`, plus `0x85` and `0x9E` at start-up. See [Brain](Brain.md#the-frame-loop-brain_frame).
-The list still includes `0x93` and `0x99`, which always read 0 in this release.
+The list still includes `0x93`, `0x99` and `0xA0`, which always read 0 in this release.

@@ -247,7 +247,8 @@ trails (max), bright posterised wraps (add), hard digital patterns (xor), edges 
 the automaton keyed over a feedback background. The **local blend** uses a second mode in patches, so harsh modes
 can appear in part of the picture only.
 
-**Moved by:** drift jumps.
+**Moved by:** drift jumps pick the main mode (mix, max, difference or key). Drift switches the local blend on and
+off and walks its mode (add, xor or difference), mask source and threshold, so add and xor appear only in patches.
 
 Reduced flash: mix and max only; mix everywhere while calming. Details:
 [Feedback and Colour](Feedback-and-Colour.md#blend-modes).
@@ -536,7 +537,7 @@ lightens toward the distance.
 **Parameters:** P0 horizon (axis field), P1 K (depth field, `7500 << depth` scaled to the mode; in reduced-flash
 mode raised so the nearest ground stretches the picture at most 8x), P2 speed (camera-speed field), P3 pan
 (walked, +/-1200 px at 1080p), P4 fog, P5 margin at the vanishing line, P6 corridor (corridor field).
-**Always at full strength** (calm music does not turn it down): a partial amount would blend each line with the
+**Always at full strength** (calm [energy chapters](Brain.md#energy-chapters) do not turn it down): a partial amount would blend each line with the
 plain picture, so the floor's rows would stand still and fold back.
 
 ### parallax
@@ -575,7 +576,7 @@ pushes it and tension scales it.
 
 **Look:** the picture wrapped round a horizontal drum, lit from the front.
 **How:**
-- Row `T` within radius R of the centre `c` shows `c + R' asin((T - c)/R) + camera`, with `R' = 1.664 R` so no
+- Row `T` within radius R of the centre `c` shows `c + R' asin((T - c)/R) + camera`, with `R' = 1.665 R` so no
   row repeats at the middle. The asin and cos-light curves are in the table.
 - Rows and columns repeat mirrored, so the surface is seamless.
 - Shared rules in `_drumframe.inc`:
@@ -598,7 +599,7 @@ squeezed toward the rim. The rim catches the light (a Fresnel-like table rising 
 put, so while the rod moves, its camera holds. Rows use the plain repeat (`FETCH = 1`), because the mirrored one would
 turn the surface backwards.
 **Parameters:** as drum, plus P4 magnification (fixed per appearance, 128 .. 384 / 256).
-**Always at full strength** (calm music does not turn it down): a partial amount would blend each line with the
+**Always at full strength** (calm [energy chapters](Brain.md#energy-chapters) do not turn it down): a partial amount would blend each line with the
 plain picture and fold the picture inside the rod.
 
 ### lens
@@ -656,7 +657,7 @@ the chamber is the motion, since turning live would step at cell resolution. Row
 walks their longer window. The vignette is the per-pixel second-order light ramp.
 **Parameters, all fixed per appearance:** P0 angle, P1 zoom (192 .. 384 / 256), P2 shear, P3 / P4 chamber size,
 P5 vignette, P6 / P7 chamber position.
-**Always at full strength** (calm music does not turn it down): a partial amount would stretch the tube to about
+**Always at full strength** (calm [energy chapters](Brain.md#energy-chapters) do not turn it down): a partial amount would stretch the tube to about
 5x its height.
 
 ### radial
@@ -674,7 +675,7 @@ mirror it.
 - A round vignette sits about the centre.
 - The amount blends every wedge toward plain.
 
-**Always at full strength** (calm music does not turn it down): a partial amount would blend the wedges with the
+**Always at full strength** (calm [energy chapters](Brain.md#energy-chapters) do not turn it down): a partial amount would blend the wedges with the
 plain picture and fold the mirror pattern.
 
 **Parameters:** P2 mirrors (2 .. 6), P3 mirrors' turn, P4 / P5 centre, P14 vignette (all fixed per appearance).
@@ -696,7 +697,7 @@ base triangle's picture.
 - The amount grows the triangles and eases the picture's turn, zoom and point back to plain: at amount 0 the base
   triangle covers the screen, and as the amount rises the mirrors close in from outside.
 
-**Always at full strength** (calm music does not turn it down), so the triangles keep their full number and size.
+**Always at full strength** (calm [energy chapters](Brain.md#energy-chapters) do not turn it down), so the triangles keep their full number and size.
 
 **Parameters, all fixed per appearance:** P0 the picture's turn, P1 zoom, P2 triangle height, P3 mirror angle
 (0 or 30 degrees), P4 / P5 centre, P6 / P7 the picture's point at the centre, P14 vignette.
@@ -826,8 +827,9 @@ bright edge.
 pieces fitted to glass's table: `228 + 41 t^2` inside, then a steep rim to about 500. While the rod moves, the
 camera holds, so the inverted picture streams through it at `(1 + m)/m` times the rod's speed. It keeps scratch
 values in the table at 192 and above.
-**Parameters:** as vdrum, plus P20 magnification (fixed per appearance, 128 .. 384 / 256), P21 light hand-off.
-**Always at full strength** (calm music does not turn it down): a partial amount would blend each line with the
+**Parameters:** P16 .. P19 as vdrum, P20 magnification (fixed per appearance, 128 .. 384 / 256), P21 light
+hand-off (0 under radial).
+**Always at full strength** (calm [energy chapters](Brain.md#energy-chapters) do not turn it down): a partial amount would blend each line with the
 plain picture and fold the picture inside the rod.
 
 ### mirror
@@ -876,7 +878,7 @@ while. With vdrum showing, for example, no member of the drum family can pair, a
 
 **Look:** soft bilinear interpolation between cells instead of visible 4 × 4 (or 2 × 2 on the LCD) blocks.
 
-**Moved by:** nothing; it is always on.
+**Moved by:** nothing; the brain leaves it on (bilinear, the power-up setting of `R_FB[6:5]`).
 
 **Display only.** The automaton and the feedback always work on crisp cells. Details:
 [Feedback and Colour](Feedback-and-Colour.md#smoothing).

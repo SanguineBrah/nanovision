@@ -80,8 +80,7 @@ ceiling rushing past. Because the perspective is applied to the fed-back picture
 effect is a flow toward the vanishing line, not a static textured floor.
 
 **How**: each row's read is scaled about the centre by σ(r) = 1/D with
-D = 1 + p·(r − horizon)·2³/65536 (the shift is picked from the grid height: 3 on both builds). This needs one serial division per row. The
-tilt p and the horizon glide one step per frame toward their register values. σ is capped, and
+D = 1 + p·(r − horizon)·8/65536 on both builds. This needs one serial division per row. The tilt p and the horizon glide one step per frame toward their register values. σ is capped, and
 rows past the cap become a flat band.
 
 | Reg | Field | Meaning |

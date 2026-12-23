@@ -153,7 +153,8 @@ Each frame, the brain reads a block of status words (statistics of the picture, 
 governor level, SDRAM health), pulls the audio samples, computes, and writes the registers that
 changed. Status word 0x80 always reads `0x4E56` ("NV"), which identifies the bitstream.
 Registers 63, 81 and 82 are the geometry engine's program port (address, low half, high half +
-write). Writes to 0x70 set the audio mailbox: the brain's audio level and beat, which light LED5.
+write). Writes to 0x70 set the audio mailbox: the brain's audio level and beat (the beat lights
+LED5).
 The full map is on [Register-Map](Register-Map.md).
 
 Register writes take effect within a few clocks. Some values are latched once a frame in vertical

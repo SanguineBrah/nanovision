@@ -220,7 +220,8 @@ are **switched off** (`no_tempo`), since the beat tracker above does that job. W
 The bar model runs on the beat events. It decides between **3/4 and 4/4**, which beat of the bar
 is the downbeat, and where 4-bar **phrases** start.
 
-* After each beat event, it waits 4 frames (the 130 ms lead, so the window sits on the real beat),
+* After each beat event, it waits 4 frames (about the HDMI build's 130 ms lead, so the window sits on the real
+  beat; the 4-frame window also covers the LCD build's 160 ms),
   then takes the maximum over 4 frames of three values: **kick** (spectral source 25), **bass
   onset** (the frame-to-frame rise of the bass byte) and **harmonic change** (source 28).
 * Each value is normalised by its own running mean (1/16 per beat). The downbeat likeness of this

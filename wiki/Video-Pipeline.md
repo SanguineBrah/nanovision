@@ -99,12 +99,12 @@ read FIFO nor the arbiters' 16-deep owner FIFOs can overflow.
 At 99 MHz and CL 2 the valid read window is only a few nanoseconds. Its position differs from board
 to board, so it is measured at power-up:
 
-1. Write 256 pseudo-random words to the scratch area.
-2. For each of 9 clock phases (−4..+4 sixteenths around the nominal), write them again and read them
-   back with each of the 8 capture settings (rising or falling edge, 2..5 clocks after the READ).
-3. For each setting, track the longest run of consecutive passing phases. The setting with the
+1. For each of 9 clock phases (−4..+4 sixteenths around the nominal), write 256 pseudo-random words
+   to the scratch area and read them back with each of the 8 capture settings (rising or falling
+   edge, 2..5 clocks after the READ). A setting passes when every word matches.
+2. For each setting, track the longest run of consecutive passing phases. The setting with the
    longest run wins, at the middle phase of that run.
-4. Run the test once more at the chosen point. `ok` requires it to pass.
+3. Run the test once more at the chosen point. `ok` requires it to pass.
 
 The clients are held off until the first run ends. Writing register 10 with bit 5 set starts
 another run. That run waits for a quiet point in the frame: on HDMI just after the frame starts in
@@ -188,7 +188,7 @@ parameters are on [Geometry-Engine](Geometry-Engine.md).
 
 ## HDMI output
 
-`hdmi_tx.v` drives an HDMI display. Besides the video, it sends a data island that carries an AVI InfoFrame:
+`hdmi_tx.v` produces the HDMI signal:
 
 - **Video data periods** with the 8-clock preamble and 2-clock guard band before each active line.
 - **One data island per frame**, on line `V_ACTIVE + V_FP + V_SYNC + 2` (line 1091 at 1080p),
@@ -230,7 +230,7 @@ flowchart LR
   word *w* of the current one, leaving a whole line of slack per word.
 - The buffers swap at each content frame. The panel therefore shows the frame finished one frame
   earlier, which adds 33 ms of latency over HDMI. The brain's LCD build leads beat-locked events
-  by an extra 33 ms to compensate.
+  by an extra 30 ms to compensate.
 - **Priority**: both streams normally ask at low priority (below the geometry fetch). Near a
   deadline (a stored line with little time left to finish, or 160 clocks before the panel reads a
   word) they switch to the top of the chain.

@@ -120,6 +120,6 @@ more each. `run_sim.ps1` reads `src/build_config.vh`, which `build.tcl` writes, 
 | `.\sim\run_panel_test.ps1` | the (planned) panel port |
 | `python tools/test_gp.py`, `python tools/test_geng.py` | the geometry processor and engine RTL against `gp_asm.py`'s model |
 | `python tools/check_gp_progs.py` (and with `NV_VIDEO=lcd`) | every allowed program pair (above) |
-| `.\sim\run_sim.ps1`, `.\sim\run_lcd_sim.ps1` | the whole design: one frame from `top.v` to the HDMI / LCD pins, decoded and checked (uses the mode `build.tcl` last configured) |
+| `.\sim\run_sim.ps1`, `.\sim\run_lcd_sim.ps1` | the whole design: one frame from `top.v` to the HDMI / LCD pins, decoded and checked (`run_sim.ps1` uses the mode `build.tcl` last configured; `run_lcd_sim.ps1` always the LCD) |
 
 Next: [Programming](Programming.md).

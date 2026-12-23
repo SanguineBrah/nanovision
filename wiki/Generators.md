@@ -41,8 +41,8 @@ consistent generation, and the new one appears next frame. During vertical blank
 preloads the wrap-around rows (GH−3..GH−1 and 0..2).
 
 The seven ring buffers and three wrap-around copies (ten row buffers in all) are packed four to a
-block RAM (`lane_ram.v`). The count of matching
-neighbours uses seven 7-bit popcounts and a sum, one cell per clock.
+block RAM (`lane_ram.v`). The count of matching neighbours uses seven 7-bit popcounts and a sum,
+one cell per clock.
 
 ### Rules
 

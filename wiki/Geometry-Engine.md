@@ -691,8 +691,8 @@ they are measured.
 ### The amounts
 
 `P15 = row amount x energy scale`, `P31 = column amount x energy scale`. The **amount** glides by 9 per frame
-(256 / 9 is about 1 s at 30 frames per second). The **energy scale** follows the music's calm-to-intense axis,
-smoothed, from 62 % (calm) to 100 % (intense). Programs in `FULL_AMOUNT` (floor, kaleido, radial, prism, glass,
+(256 / 9 is about 1 s at 30 frames per second). The **energy scale** follows the brain's calm-to-intense energy axis
+(see [Brain](Brain.md#energy-chapters)), smoothed and linear, from 62 % (energy 0) to 100 % (energy 255). Programs in `FULL_AMOUNT` (floor, kaleido, radial, prism, glass,
 vglass) skip the energy scale and only glide: their amount blends each line with the plain picture, and a partial
 blend folds or stretches them.
 

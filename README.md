@@ -20,7 +20,7 @@ line-level music source and a display, and it follows the music.
   frame, so trails, spirals, smoke and textures grow out of simple rules. Nothing is a canned animation.
 - **A programmable geometry engine.** A small processor in the FPGA reshapes each frame on its way to the screen:
   mirrors, kaleidoscopes, lenses, drums, floors, tiles and more. The brain combines a row program with a column
-  program; there are 30 (28 effects and two plain ones).
+  program; there are 30 programs (28 effects and two plain ones).
 - **Audio-reactive.** A PCM1808 ADC feeds the music in. The board's BL616 microcontroller runs the "brain": it
   tracks the beat, bars and phrases, tells calm music from intense music, and changes scenes in time with them.
 - **Never settles.** The brain keeps wandering through the parameter space, judges the picture, and moves on

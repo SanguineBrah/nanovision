@@ -313,7 +313,7 @@ What the effective energy changes (below 128 = calm, with `calm = (128 - e) × 2
 | walker targets for speeds, motion depths, LFO/Lorenz/oscillator rates, zoom/rotation/drift, glitch amounts, turbulence scale | full range | pulled toward 0 (or the range's low end) by (256 - calm)/256 |
 | feedback filter target | as drawn | a sharpen target becomes blur with probability calm/256 |
 | turbulence amplitude target | as drawn | at least a quarter of its range with probability calm/256 |
-| geometry program amount | 100 % | down to ~62 % at e = 0 (mirrored / projected programs stay at full amount) |
+| geometry program amount | ~81 % at e = 128, rising to 100 % at e = 255 | ~62 % at e = 0, rising to ~81 % (floor, glass, kaleido, radial, prism and vglass always stay at 100 %) |
 | calm-only geometry programs (drops) | never | allowed while e < 128 (kept until 144) |
 
 ## Glitch seasons
