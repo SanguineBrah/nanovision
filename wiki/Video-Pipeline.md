@@ -3,8 +3,8 @@
 This page covers the plumbing: video timing, the SDRAM (layout, controller, calibration,
 arbitration), how the feedback frame moves through it, the geometry engine's line fetch, and the
 two output paths (HDMI/TMDS and the LCD). For the order of the image stages, see
-[Architecture](Architecture). For what the stages do to the picture, see
-[Feedback-and-Colour](Feedback-and-Colour).
+[Architecture](Architecture.md). For what the stages do to the picture, see
+[Feedback-and-Colour](Feedback-and-Colour.md).
 
 ## Video timing
 
@@ -27,6 +27,8 @@ Notes on the modes:
 - In the LCD mode the "video timing" is the composition timing, not the panel's. Its 625 lines of
   3960 clocks last exactly as long as one 1080p frame (2 475 000 clocks). Each grid row of the
   finer 2 × 2 grid therefore gets 1.8 × the time of a 2200-clock line.
+- `src/top.v` also contains other `VIDEO_MODE` values (0, 1, 3) and NTSC-rate, vshift and plain-DVI
+  paths. They are untested leftovers, `build.tcl` never selects them, and they are not supported.
 
 ### Display latency
 
@@ -108,11 +110,8 @@ The clients are held off until the first run ends. Writing register 10 with bit 
 another run. That run waits for a quiet point in the frame: on HDMI just after the frame starts in
 vertical blanking, on the LCD at content line 581. Clients only stall during it, so it is not
 visible. The phase moves one sixteenth at a time with a pause after each step. The result is in
-the status words (see [Register-Map](Register-Map)).
-
-Register 10 (`R_SDRAM`): `[2:0]` manual capture setting (used when auto is off or nothing passed),
-`[3]` and `[4]` a memory test (not in the release builds),
-`[5]` automatic calibration (default on; default value `0x0025`).
+the status words 0x9C and 0xA2. Register 10 (`R_SDRAM`) controls calibration; its bits are on
+[Register-Map](Register-Map.md).
 
 ### Clients and priorities
 
@@ -185,7 +184,7 @@ A fetch that does not finish before its line is shown is cut short. The missing 
 whatever the buffer held, and the cut is counted (status 0x94 `[15:9]`). The position of the last
 cut is in status 0xA2 `[7:4]`. Tiling, the fetch's rank above the attractor, and the compositor's
 yielding at the end of the frame all exist to keep this count at zero. Programs and the fetch
-parameters are on [Geometry-Engine](Geometry-Engine).
+parameters are on [Geometry-Engine](Geometry-Engine.md).
 
 ## HDMI output
 

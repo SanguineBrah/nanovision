@@ -4,6 +4,7 @@
 #   usage: .\sim\run_lcd_sim.ps1            (Icarus Verilog expected in .tools\iv\mingw64\bin; ~25 minutes)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
+$py = Join-Path $root '.venv\Scripts\python.exe'; if (-not (Test-Path $py)) { $py = 'python' }
 $iv   = Join-Path $root '.tools\iv\mingw64\bin'
 $env:PATH = "$iv;$env:PATH"
 # Gowin's primitive models: $env:GOWIN_SIMLIB, else the default Gowin EDA V1.9.10 install folder
@@ -21,6 +22,6 @@ try {
     $dclks = 1100 * (3 * 1125 + 60)       # three content frames: the first stored is shown (twice) in the third
     "simulating 800x480 ($dclks DCLK)..."
     & vvp.exe -n tb_lcd.vvp "+dclks=$dclks" | Select-Object -Last 2
-    & (Join-Path $root '.venv\Scripts\python.exe') check_lcd.py lcd.txt
+    & $py check_lcd.py lcd.txt
     exit $LASTEXITCODE
 } finally { Pop-Location }

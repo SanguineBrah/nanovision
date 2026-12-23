@@ -4,6 +4,8 @@
 param([int]$Family = 0, [switch]$Lcd)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
+
+$py = Join-Path $root '.venv\Scripts\python.exe'; if (-not (Test-Path $py)) { $py = 'python' }
 $env:PATH = "$(Join-Path $root '.tools\iv\mingw64\bin');$env:PATH"
 Push-Location $PSScriptRoot
 try {
@@ -13,5 +15,5 @@ try {
     & iverilog.exe -g2012 "-DFAM=3'd$Family" "-DNDEP=$ndep" @sz -o tb_attr.vvp tb_attr.v (Join-Path $root 'src\attractor.v')
     if ($LASTEXITCODE) { throw 'compile failed' }
     & vvp.exe -n tb_attr.vvp | Select-Object -First 1
-    & (Join-Path $root '.venv\Scripts\python.exe') check_attr.py attr_out.txt $Family
+    & $py check_attr.py attr_out.txt $Family
 } finally { Pop-Location }

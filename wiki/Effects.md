@@ -8,21 +8,24 @@ This page lists every effect that shapes the final picture, in the order the pic
    turbulence, memory glitches, trails, colour, blends, Truchet tiles and filters. These compound frame after
    frame.
 3. **[Geometry programs](#geometry-programs)**: 23 row programs and 7 column programs on the
-   [Geometry Engine](Geometry-Engine): mirrors, kaleidoscopes, lenses, drums, floors, tiles. They change only what
+   [Geometry Engine](Geometry-Engine.md): mirrors, kaleidoscopes, lenses, drums, floors, tiles. They change only what
    you see.
 4. **[Finishing stages](#finishing-stages)**: smoothing between cells and the output glitch.
 
 Each entry says what the effect looks like, whether it is **in the loop** (applied again to its own result every
 frame) or **display only**, and what moves it. Registers and the exact maths are on
-[Generators](Generators) and [Feedback and Colour](Feedback-and-Colour); the geometry programs are described in
+[Generators](Generators.md) and [Feedback and Colour](Feedback-and-Colour.md); the geometry programs are described in
 full here.
 
-The [Brain](Brain) drives almost every effect: drift walks their settings, modulation ties them to the music, the
+The [Brain](Brain.md) drives almost every effect: drift walks their settings, modulation ties them to the music, the
 Lorenz system and LFOs, and the energy axis scales them from calm to intense music. Reduced-flash mode limits most
-of them; the limits are listed per effect and on [Feedback and Colour](Feedback-and-Colour#reduced-flash-mode).
+of them; the limits are listed per effect and on [Feedback and Colour](Feedback-and-Colour.md#reduced-flash-mode).
+In reduced-flash mode a **flash governor** also watches the picture for flashing. When it finds too much, it
+**calms** the picture for a while; "while calming" below means during that response (see
+[Flash governor](#flash-governor) and [Feedback and Colour](Feedback-and-Colour.md#flash-governor)).
 
 > **Photosensitivity:** several of these effects move the whole picture on the beat. Read
-> [Photosensitivity](Photosensitivity) before running the system in front of people.
+> [Photosensitivity](Photosensitivity.md) before running the system in front of people.
 
 Contents:
 
@@ -34,7 +37,6 @@ Contents:
   - [Overview table](#overview-table)
   - [Row programs](#row-programs)
   - [Column programs](#column-programs)
-  - [Snippets](#snippets)
   - [Pairing rules](#pairing-rules)
 - [Finishing stages](#finishing-stages)
 
@@ -80,7 +82,7 @@ second rule (**rule B**) that holds in regions picked by the noise field or by t
 picture redraws the territories of its two rules. Noise injection and reseeds keep it from dying out. The
 generation rate sets how fast it evolves; the [generation crossfade](#generation-crossfade) smooths slow rates.
 
-**In the loop** (through its palette colour). Details: [Generators](Generators#cellular-automaton-cyclic_cav).
+**In the loop** (through its palette colour). Details: [Generators](Generators.md#cellular-automaton-cyclic_cav).
 
 ### Strange attractor
 
@@ -94,7 +96,7 @@ frame, so the feedback tints them, leaves trails and carries them with the flow.
 morphs continuously between curves, veils, dust and points; drift changes the family and the point count.
 
 **In the loop.** Reduced flash caps the light; calming removes it. Details:
-[Generators](Generators#strange-attractor-attractorv).
+[Generators](Generators.md#strange-attractor-attractorv).
 
 ### Mandala
 
@@ -105,7 +107,7 @@ rotates and breathes, and the feedback turns its dots into trails.
 
 **Moved by:** the same parameters as the attractor, which pick the symmetry, the two inner loops and their radii.
 
-**In the loop.** It is one of the attractor's families. Details: [Generators](Generators#families).
+**In the loop.** It is one of the attractor's families. Details: [Generators](Generators.md#families).
 
 ### Music phase portrait
 
@@ -117,7 +119,7 @@ cymbals) and whether the delay and gain follow the music. It scales the light wi
 switches the portrait off in silence.
 
 **In the loop.** It replaces the attractor family while it is on. Details:
-[Generators](Generators#music-phase-portrait).
+[Generators](Generators.md#music-phase-portrait).
 
 ### Noise field
 
@@ -127,7 +129,7 @@ longer, where turbulence storms, where a second blend mode or rule B applies, wh
 
 **Moved by:** drift of the octave weights and the drift speed, and jumps that switch the noise type.
 
-**In the loop**, indirectly. Details: [Generators](Generators#noise-field-noise_fieldv).
+**In the loop**, indirectly. Details: [Generators](Generators.md#noise-field-noise_fieldv).
 
 ### Picture layer
 
@@ -137,7 +139,7 @@ field, so bright regions can speed up or slow down the automaton under them, see
 **Moved by:** its weight (a modulation target).
 
 **In the loop.** Reduced flash caps its weight at half the maximum; calming removes it. Details:
-[Generators](Generators#picture-layer).
+[Generators](Generators.md#picture-layer).
 
 ---
 
@@ -152,11 +154,14 @@ result every frame: a 2° rotation becomes a spiral, a slight blur becomes smoke
 plus rotation gives a spiral vortex.
 
 **Moved by:** six modulation targets (zoom, rotation, shift x/y, centre x/y), routed to the beat's phase so the
-motion pulses with the tempo.
+motion pulses with the tempo. A sub-cell dither lets very slow motion (less than half a cell per frame) move
+smoothly instead of freezing.
 
-Reduced flash: braked while calming. Details: [Feedback and Colour](Feedback-and-Colour#feedback-transform).
+Reduced flash: braked while calming. Details: [Feedback and Colour](Feedback-and-Colour.md#feedback-transform).
 
 ### Mode 7
+
+Mode 7 is a perspective plane, named after the SNES graphics mode that drew racing-game floors this way.
 
 **Look:** streaks and beams pouring toward or away from a horizon line, like a floor or ceiling rushing past. The
 perspective is applied to the fed-back picture every frame, so it becomes a flow toward the vanishing line rather
@@ -165,7 +170,7 @@ than a textured floor (for that, see the [floor](#floor-full-amount) program).
 **Moved by:** drift of the tilt and its cap; the brain places the horizon from the tilt.
 
 Reduced flash: the stretch is capped; calming glides the tilt back to flat. Details:
-[Feedback and Colour](Feedback-and-Colour#mode-7-perspective-in-the-loop).
+[Feedback and Colour](Feedback-and-Colour.md#mode-7-perspective-in-the-loop).
 
 ### Turbulence
 
@@ -177,7 +182,7 @@ automaton, or a mix), giving patches of calm and gusty weather.
 now and then reverses, and gets stronger with intense music.
 
 Reduced flash: at most 2 cells per frame, braked while calming. Details:
-[Feedback and Colour](Feedback-and-Colour#turbulence).
+[Feedback and Colour](Feedback-and-Colour.md#turbulence).
 
 ### Memory glitch
 
@@ -189,7 +194,7 @@ following frames instead of flickering.
 seasons**: a 1-in-4 chance, re-drawn every few minutes, that glitches may show at all.
 
 Reduced flash: small amounts, address bends and slips only, off while calming. Details:
-[Feedback and Colour](Feedback-and-Colour#memory-glitch).
+[Feedback and Colour](Feedback-and-Colour.md#memory-glitch).
 
 ### Trails: decay and mix
 
@@ -202,7 +207,7 @@ or bright things persist while dark ones fade.
 the picture turns into flat haze or fine noise, until the automaton's structure shows again.
 
 Reduced flash: raised floors on both (more smoothing between frames). Details:
-[Feedback and Colour](Feedback-and-Colour#decay-mix-and-the-local-field).
+[Feedback and Colour](Feedback-and-Colour.md#decay-mix-and-the-local-field).
 
 ### Colour shift
 
@@ -211,7 +216,7 @@ Reduced flash: raised floors on both (more smoothing between frames). Details:
 **Moved by:** drift.
 
 Reduced flash: small steps that stop at full brightness instead of wrapping; paused while calming. Details:
-[Feedback and Colour](Feedback-and-Colour#colour-shift).
+[Feedback and Colour](Feedback-and-Colour.md#colour-shift).
 
 ### Blend modes
 
@@ -223,7 +228,7 @@ can appear in part of the picture only.
 **Moved by:** drift jumps.
 
 Reduced flash: mix and max only; mix everywhere while calming. Details:
-[Feedback and Colour](Feedback-and-Colour#blend-modes).
+[Feedback and Colour](Feedback-and-Colour.md#blend-modes).
 
 ### Truchet tiles
 
@@ -235,7 +240,7 @@ tiles, the pattern feeds on itself through the feedback's motion.
 frames on each locked beat.
 
 Reduced flash: slower pattern flips, gentler fade, no beat pulse. Details:
-[Feedback and Colour](Feedback-and-Colour#truchet-tiles).
+[Feedback and Colour](Feedback-and-Colour.md#truchet-tiles).
 
 ### Write-back filter
 
@@ -252,7 +257,7 @@ the picture, the automaton, or the Mode 7 distance.
 
 **Moved by:** the filter strength (a modulation target) and drift of the talus, focus and depth source.
 
-Reduced flash: no sharpening while calming. Details: [Feedback and Colour](Feedback-and-Colour#write-back-filter).
+Reduced flash: no sharpening while calming. Details: [Feedback and Colour](Feedback-and-Colour.md#write-back-filter).
 
 ### Palette
 
@@ -263,21 +268,33 @@ form a smooth gradient that drifts through hues.
 frequencies.
 
 Reduced flash: colours change slowly and are pulled toward the mean brightness, so a state change shifts hue rather
-than brightness. Details: [Feedback and Colour](Feedback-and-Colour#palette).
+than brightness. Details: [Feedback and Colour](Feedback-and-Colour.md#palette).
 
 ### Generation crossfade
 
 **Look:** a slow automaton morphing smoothly from one generation to the next instead of jumping and then holding.
 
 **Moved by:** the generation rate; it acts whenever the automaton runs slower than one generation per frame.
-Details: [Feedback and Colour](Feedback-and-Colour#generation-crossfade).
+Details: [Feedback and Colour](Feedback-and-Colour.md#generation-crossfade).
+
+### Flash governor
+
+**Look:** in reduced-flash mode only, and only when needed: when parts of the picture start flashing, the picture
+calms down for a while. Blends turn to smooth mix, trails lengthen, motion is braked, the automaton slows, colour
+shifts pause and glitches, the attractor and the picture layer switch off. It eases back when the flashing stops.
+
+**Moved by:** the picture itself: it counts brightness transitions per screen area, following the general-flash
+rule of ITU-R BT.1702 / WCAG 2.3.1.
+
+**In the loop** (it acts on the compositor's settings). Details:
+[Feedback and Colour](Feedback-and-Colour.md#flash-governor) and [Photosensitivity](Photosensitivity.md).
 
 ---
 
 ## Geometry programs
 
 The geometry engine runs a row program and a column program together. The rest of this section covers them: the
-families the brain draws from, every program, the shared snippets and the pairing rules.
+families the brain draws from, every program, and which programs can run together.
 
 Some consequences of the [order of the stages](#order-of-the-stages):
 
@@ -298,15 +315,15 @@ Terms used below:
 - **Amount**: P15 for row programs, P31 for column programs, 0 .. 256. At 0 every program shows the picture
   unchanged.
 - **Full amount**: the energy axis does not scale the amount (see
-  [Geometry Engine](Geometry-Engine#the-amounts)). For all other programs the amount is scaled from 62 % (calm
+  [Geometry Engine](Geometry-Engine.md#the-amounts)). For all other programs the amount is scaled from 62 % (calm
   music) to 100 % (intense).
 - **Walked**: the parameter is random-walked within a range by the director.
 - **Fixed per appearance**: a walk with step 0. The value is drawn at random each time the program comes in and
   held while it shows.
-- **Drift field**: the brain's drift engine sets the value through a display field (see [Brain](Brain) and
-  [Register Map](Register-Map)).
+- **Drift field**: the brain's drift engine sets the value through a director field (see [Brain](Brain.md) and
+  [Register Map](Register-Map.md)).
 - Music parameters: P8 snare / timbre, P9 bar phase, P10 tension, P11 kick / hats, P12 bass / treble, P13 beat
-  pulse / beat phase (see [Geometry Engine](Geometry-Engine#music-parameters)).
+  pulse / beat phase (see [Geometry Engine](Geometry-Engine.md#music-parameters)).
 
 ---
 
@@ -337,43 +354,41 @@ Draw conditions:
 
 ## Overview table
 
-Word counts are for the HDMI build. Two LCD programs differ by one word (drops 750, hex 753).
+Sizes, fetch modes and the lists each program writes are on
+[Geometry Engine](Geometry-Engine.md#programs-at-a-glance).
 
-| Program | Side | Family | Words | Fetch | Lists written | Full amount | Partners allowed |
-|---|---|---|---|---|---|---|---|
-| rows_plain | row | plain | 27 | compositor's rows | | | all 7 |
-| pulse | row | plain | 59 | line | | | all but vlens |
-| concertina | row | plain | 81 | line | | | all but vlens |
-| equaliser | row | plain | 159 | line | | | all but vlens |
-| nod | row | plain | 92 | line | | | all but vlens |
-| drops | row | plain | 751 | line | fetch + column | | cols_plain only |
-| water2 | row | water | 223 | line | fetch | | all but vlens |
-| wobble | row | water | 102 | line | | | all but vlens |
-| floor | row | floor | 164 | line | | yes | all but mirror, vlens |
-| parallax | row | floor | 111 | line | | | all but mirror, vlens |
-| reels | row | floor | 83 | line | | | all but vlens |
-| lifts | row | floor | 83 | line | | | all but vlens |
-| drum | row | drum | 152 | line | | | cols_plain, mirror, wavy, sway |
-| glass | row | drum | 150 | line | | yes | cols_plain, mirror, wavy, sway |
-| lens | row | drum | 80 | line | | | cols_plain only |
-| ball | row | drum | 528 | line | fetch + column | | cols_plain, sway |
-| tiles | row | tiles | 74 | line | | | all but vlens |
-| kaleido | row | tiles | 111 | row | | yes | all but vlens |
-| radial | row | tiles | 503 | row | fetch | yes | cols_plain, mirror, wavy, sway |
-| prism | row | tiles | 740 | row | fetch | yes | cols_plain only |
-| shuffle | row | tiles | 461 | line | fetch + column | | cols_plain only |
-| tri | row | tiles | 725 | line | fetch + column | | cols_plain only |
-| hex | row | tiles | 752 | line | fetch + column | | cols_plain only |
-| cols_plain | column | no mirror | 13 | | | | all 23 |
-| wavy | column | no mirror | 64 | | | | all but lens, prism, drops, shuffle, tri, hex, ball |
-| sway | column | no mirror | 54 | | | | all but lens, prism, drops, shuffle, tri, hex |
-| vlens | column | no mirror | 151 | (turns the fetch on) | fetch + column | | rows_plain only |
-| vdrum | column | no mirror | 359 | | column | | 13 row programs (see below) |
-| vglass | column | no mirror | 477 | | column | yes | 12 row programs (see below) |
-| mirror | column | mirror | 147 | | | | all but floor, parallax, lens, ball, prism, drops, shuffle, tri, hex |
-
-In the Fetch column, "line" means line mode on HDMI, a fetch per line. On the LCD every program runs in row mode.
-"row" means row mode on both builds.
+| Program | Side | Family | Full amount | Partners allowed |
+|---|---|---|---|---|
+| rows_plain | row | plain | | all 7 |
+| pulse | row | plain | | all but vlens |
+| concertina | row | plain | | all but vlens |
+| equaliser | row | plain | | all but vlens |
+| nod | row | plain | | all but vlens |
+| drops | row | plain | | cols_plain only |
+| water2 | row | water | | all but vlens |
+| wobble | row | water | | all but vlens |
+| floor | row | floor | yes | all but mirror, vlens, vglass |
+| parallax | row | floor | | all but mirror, vlens |
+| reels | row | floor | | all but vlens |
+| lifts | row | floor | | all but vlens |
+| drum | row | drum | | cols_plain, mirror, wavy, sway |
+| glass | row | drum | yes | cols_plain, mirror, wavy, sway |
+| lens | row | drum | | cols_plain only |
+| ball | row | drum | | cols_plain, sway |
+| tiles | row | tiles | | all but vlens |
+| kaleido | row | tiles | yes | all but vlens |
+| radial | row | tiles | yes | cols_plain, mirror, wavy, sway |
+| prism | row | tiles | yes | cols_plain only |
+| shuffle | row | tiles | | cols_plain only |
+| tri | row | tiles | | cols_plain only |
+| hex | row | tiles | | cols_plain only |
+| cols_plain | column | no mirror | | all 23 |
+| wavy | column | no mirror | | all but lens, prism, drops, shuffle, tri, hex, ball |
+| sway | column | no mirror | | all but lens, prism, drops, shuffle, tri, hex |
+| vlens | column | no mirror | | rows_plain only |
+| vdrum | column | no mirror | | all but drum, glass, lens, ball, radial, prism, drops, shuffle, tri, hex |
+| vglass | column | no mirror | yes | all but floor, drum, glass, lens, ball, radial, prism, drops, shuffle, tri, hex |
+| mirror | column | mirror | | all but floor, parallax, lens, ball, prism, drops, shuffle, tri, hex |
 
 ---
 
@@ -395,7 +410,7 @@ brightness.
 **How:** in FRAME, `q = min(13.7 %, pulse x P0 + max(0, kick - 64) x P1)`, halved in reduced-flash mode and
 scaled by the amount. Rows are scaled by `1 + q` about the middle row (line-precise, via `V0`), and columns by
 `1 - q/2` about the centre column (pixel-precise, via `m14`/`m15`). This is the worked example in
-[Geometry Engine](Geometry-Engine#worked-example-pulsegpa).
+[Geometry Engine](Geometry-Engine.md#worked-example-pulsegpa).
 **Parameters:** P0 beat strength (fixed per appearance, 1500 .. 6000), P1 kick strength (fixed per appearance,
 0 .. 4000), P13 beat pulse, P11 kick onsets.
 
@@ -482,7 +497,7 @@ speed, P2 sideways amplitude, P3 bob, P4 stretch, P5 shading. P13 beat.
 
 ![floor: the picture laid out as a receding floor](images/shots/floor.jpg)
 
-**Look:** Mode 7. The picture becomes a floor below the horizon with the camera gliding forward over it; above
+**Look:** a perspective floor. The picture becomes a floor below the horizon with the camera gliding forward over it; above
 the horizon, the plain rows. As a **corridor**, the area above becomes a ceiling (the floor mirrored). Haze
 lightens toward the distance.
 **How:**
@@ -495,8 +510,8 @@ lightens toward the distance.
 **Parameters:** P0 horizon (axis field), P1 K (depth field, `7500 << depth` scaled to the mode; in reduced-flash
 mode raised so the nearest ground stretches the picture at most 8x), P2 speed (camera-speed field), P3 pan
 (walked, +/-1200 px at 1080p), P4 fog, P5 margin at the vanishing line, P6 corridor (corridor field).
-**Why full amount:** a partial amount blends each line with the plain picture, which made the floor's rows stand
-still and fold back.
+**Why full amount:** a partial amount would blend each line with the plain picture, so the floor's rows would
+stand still and fold back.
 
 ### parallax
 
@@ -548,8 +563,8 @@ pushes it and tension scales it.
 **Look:** a horizontal glass rod. The picture behind it is seen through it, inverted and magnified in the middle,
 squeezed toward the rim. The rim catches the light (a Fresnel-like table rising to about 2x at the edge).
 **How:** the drum's geometry with a glass mapping and light table. Optics demand that the picture behind stays
-put, so while the rod moves, its camera holds. Rows use the plain repeat (`FETCH = 1`), because the mirrored one
-turned the surface backwards.
+put, so while the rod moves, its camera holds. Rows use the plain repeat (`FETCH = 1`), because the mirrored one would
+turn the surface backwards.
 **Parameters:** as drum, plus P4 magnification (fixed per appearance, 128 .. 384 / 256).
 
 ### lens
@@ -599,7 +614,7 @@ the chamber is the motion, since turning live would step at cell resolution. Row
 walks their longer window. The vignette is the per-pixel second-order light ramp.
 **Parameters, all fixed per appearance:** P0 angle, P1 zoom (192 .. 384 / 256), P2 shear, P3 / P4 chamber size,
 P5 vignette, P6 / P7 chamber position.
-**Why full amount:** a partial amount stretched the tube to about 5x its height.
+**Why full amount:** a partial amount would stretch the tube to about 5x its height.
 
 ### radial (full amount)
 
@@ -771,91 +786,17 @@ glides the mirror out and back in.
 
 ---
 
-## Snippets
-
-These are helper files included with `.use`. They are not programs of their own.
-
-- `_rowout.inc`: blends a row program's `V0 U0 DUC DVC` toward the plain row by P15. Used by floor, drum, glass,
-  wobble, parallax and kaleido.
-- `_light.inc`: blends the line's light toward 1 by P15, stores it in `m13` for the column program and writes
-  `S0` (`DS = DDS = 0`). Used by floor, drum, glass, wobble, parallax, concertina, reels, lifts, equaliser and
-  shuffle.
-- `_drumframe.inc`: the drum family's FRAME logic (latched radius, travel and wrap, rolling to the axis, the camera
-  wrapped into the surface's period). Used by drum and glass.
-
----
-
 ## Pairing rules
 
-A row program and a column program may run together only if `pair_ok(rows, cols)` in `tools/host_gp.py` (and
-`pair_ok` in `firmware/bl616_brain/gp_dir.c`) is true. With 23 row programs and 7 column programs there are 161
-combinations, of which **96 pairs are allowed**, on both the HDMI and the LCD build. `tools/check_gp_progs.py`
-checks exactly these 96, with the walked parameters and the brain's own settings at their extremes.
-
-### The rules
-
-1. **Never two column-list writers.** `CL_WRITERS` = ball, drops, shuffle, tri, hex (rows) and vlens, vdrum,
-   vglass (columns). The column list is one list per line: entries from two programs would interleave out of
-   order, which the hardware cannot read.
-2. **Solo row programs pair with `cols_plain` only.** `SOLO_ROWS` = prism, drops, tri, hex, shuffle.
-   - drops and shuffle leave too little of a line's clock budget for any other column program;
-   - tri and hex leave too little program memory;
-   - prism sets the columns' `PERIOD` and `FOLD` itself to repeat its fetched period.
-3. **Both programs must fit in program memory:** row words + column words + 1 (the shared `END`) must be at most
-   768. It rules out ball, radial and shuffle with vdrum or vglass, and prism, drops, tri and hex with any
-   column program except cols_plain. Rule 2 also excludes most of these pairs.
-4. **No drum, rod or lens across another.** None of drum, glass, lens (rows) pairs with any of vdrum, vglass, vlens
-   (columns), not even with its own kind. Crossed cylinders and lenses were judged not to read as an object.
-5. **The two lenses pair only with the plain program.** lens and vlens are meant to magnify equally both ways:
-   - `vlens` magnifies vertically through the fetch list over `rows_plain`'s rows, so it pairs with `rows_plain`
-     only;
-   - `lens` magnifies horizontally through the column scale it hands on (`m14`), which `mirror` drops (it carries
-     only the pan), `wavy` squeezes unevenly and `sway` shears, so it pairs with `cols_plain` only.
-6. **Floor and parallax not with the mirror.** Their sideways scale goes through `m14`, and the mirror carries only
-   the pan, so under the mirror they would lose their perspective across the line.
-7. **Ball not with mirror or wavy.** Together they run about 6 % over a line's clock budget. (Ball with sway fits,
-   because ball's column list carries only its light.)
-8. **Floor not with vglass.** With floor's corridor on (the floor mirrored as a ceiling), the pair runs over a line's
-   clock budget.
-
-Rules 4 to 8 are the explicit `NO_PAIRS` list. Rule 1 also excludes ball with vlens, vdrum and vglass; rule 3
-excludes some of these too.
-
-### The allowed pairs
-
-| Row program | cols_plain | mirror | wavy | sway | vlens | vdrum | vglass |
-|---|---|---|---|---|---|---|---|
-| rows_plain | yes | yes | yes | yes | yes | yes | yes |
-| water2 | yes | yes | yes | yes | | yes | yes |
-| floor | yes | | yes | yes | | yes | |
-| drum | yes | yes | yes | yes | | | |
-| tiles | yes | yes | yes | yes | | yes | yes |
-| wobble | yes | yes | yes | yes | | yes | yes |
-| parallax | yes | | yes | yes | | yes | yes |
-| glass | yes | yes | yes | yes | | | |
-| kaleido | yes | yes | yes | yes | | yes | yes |
-| pulse | yes | yes | yes | yes | | yes | yes |
-| lens | yes | | | | | | |
-| concertina | yes | yes | yes | yes | | yes | yes |
-| reels | yes | yes | yes | yes | | yes | yes |
-| lifts | yes | yes | yes | yes | | yes | yes |
-| equaliser | yes | yes | yes | yes | | yes | yes |
-| nod | yes | yes | yes | yes | | yes | yes |
-| ball | yes | | | yes | | | |
-| radial | yes | yes | yes | yes | | | |
-| prism | yes | | | | | | |
-| drops | yes | | | | | | |
-| shuffle | yes | | | | | | |
-| tri | yes | | | | | | |
-| hex | yes | | | | | | |
-
-Totals: rows_plain 7; water2, tiles, wobble, kaleido, pulse, concertina, reels, lifts, equaliser and nod 6 each;
-parallax 5; floor, drum, glass and radial 4 each; ball 2; lens, prism, drops, shuffle, tri and hex 1 each.
-That is 96 pairs.
+Not every row program can run with every column program: of the 161 combinations, 96 are allowed. Two programs
+cannot both write the column list, some programs leave a partner too little time or program memory, and crossed
+drums, rods and lenses do not read as one object. The Partners column of the [overview table](#overview-table)
+lists what each program pairs with; the full rules and the grid of allowed pairs are on
+[Geometry Engine](Geometry-Engine.md#pairing-rules).
 
 The director only draws a program that pairs with the other side's current program, so a family can shrink for a
-while. With vdrum showing, for example, no member of the drum family can pair: drum, glass and lens are out by
-rules 4 and 5, and ball by rule 1. The row side then falls back to `rows_plain` until the columns change.
+while. With vdrum showing, for example, no member of the drum family can pair, and the row side falls back to
+`rows_plain` until the columns change.
 
 ---
 
@@ -868,7 +809,7 @@ rules 4 and 5, and ball by rule 1. The row side then falls back to `rows_plain` 
 **Moved by:** nothing; it is always on.
 
 **Display only.** The automaton and the feedback always work on crisp cells. Details:
-[Feedback and Colour](Feedback-and-Colour#smoothing).
+[Feedback and Colour](Feedback-and-Colour.md#smoothing).
 
 ### Output glitch
 
@@ -881,4 +822,4 @@ they appear and vanish cleanly.
 budget keeps glitched rows to about an eighth of the picture on average.
 
 **Display only.** Reduced flash: small amounts, no colour kind, and band layouts held for 16 frames; off while
-calming. Details: [Feedback and Colour](Feedback-and-Colour#output-glitch).
+calming. Details: [Feedback and Colour](Feedback-and-Colour.md#output-glitch).

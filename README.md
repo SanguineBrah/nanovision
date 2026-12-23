@@ -4,8 +4,8 @@
 > patterns that may trigger seizures in people with photosensitive epilepsy. Viewer discretion is advised.
 > Read [Photosensitivity](wiki/Photosensitivity.md) before building or showing it.
 
-nanovision turns a Sipeed **Tang Nano 20K** FPGA board into a standalone music visualiser that never settles.
-Plug in a line-level music source and a display, power it from a USB charger, and it runs on its own: no PC.
+nanovision turns a Sipeed **Tang Nano 20K** FPGA board into a music visualiser that never settles: connect a
+line-level music source and a display, and it follows the music.
 
 | | |
 |---|---|
@@ -19,12 +19,13 @@ Plug in a line-level music source and a display, power it from a USB charger, an
 - **Emergent pictures.** Cellular automata, strange attractors and noise fields are fed back through SDRAM every
   frame, so trails, spirals, smoke and textures grow out of simple rules. Nothing is a canned animation.
 - **A programmable geometry engine.** A small processor in the FPGA reshapes each frame on its way to the screen:
-  mirrors, kaleidoscopes, lenses, drums, floors, tiles and more, 30 programs in all.
+  mirrors, kaleidoscopes, lenses, drums, floors, tiles and more. The brain combines a row program with a column
+  program; there are 30 (28 effects and two plain ones).
 - **Audio-reactive.** A PCM1808 ADC feeds the music in. The board's BL616 microcontroller runs the "brain": it
   tracks the beat, bars and phrases, tells calm music from intense music, and changes scenes in time with them.
 - **Never settles.** The brain keeps wandering through the parameter space, judges the picture, and moves on
   from dull or flat stretches.
-- **Reduced-flash mode**, on by default when the unit runs standalone, with a hardware flash governor based on
+- **Reduced-flash mode**, on by default, with a hardware flash governor based on
   ITU-R BT.1702 / WCAG 2.3.1. It limits flashes, not striped or repeating patterns. It reduces the risk; it does
   not remove it.
 
@@ -32,10 +33,10 @@ Two builds: **HDMI** at 1080p30, and the Sipeed **5" 800 x 480 LCD**.
 
 ## Getting started
 
-1. **Hardware:** a Tang Nano 20K, a PCM1808 ADC module, a display, a USB charger. See
-   [Hardware](wiki/Hardware.md).
-2. **Images:** download the HDMI or LCD bitstream and brain image from the latest release, or build them
-   ([Building](wiki/Building.md)).
+1. **Hardware:** a Tang Nano 20K, a PCM1808 ADC module, a display, a USB charger to run it, and a PC to program
+   it. On a computer's USB port the brain doesn't start, so run it from the charger. See [Hardware](wiki/Hardware.md).
+2. **Images:** download the matching pair from the latest release (`nanovision_hdmi.fs` + `brain_hdmi.bin`, or
+   `nanovision_lcd.fs` + `brain_lcd.bin`), or build them ([Building](wiki/Building.md)).
 3. **Program the board:** [Programming](wiki/Programming.md).
 
 ## Documentation
@@ -58,9 +59,10 @@ The full documentation is in [`wiki/`](wiki/Home.md):
 |---|---|
 | `src/` | the FPGA design (Verilog) |
 | `constraints/` | pin and timing constraints |
-| `build.tcl` | Gowin batch build script |
+| `build.tcl`, `program.ps1` | Gowin batch build and programming scripts |
 | `gp/` | geometry-engine programs (`.gpa` assembly) |
 | `firmware/bl616_brain/` | the standalone brain for the on-board BL616 (C) |
+| `sim/` | testbenches and simulation runners |
 | `tools/` | the geometry assembler, the table and header generators, the program checker and the modules they use |
 | `wiki/` | the documentation |
 

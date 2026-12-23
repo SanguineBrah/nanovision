@@ -3,7 +3,7 @@
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
 $env:PATH = "$(Join-Path $root '.tools\iv\mingw64\bin');$env:PATH"
-$py = Join-Path $root '.venv\Scripts\python.exe'
+$py = Join-Path $root '.venv\Scripts\python.exe'; if (-not (Test-Path $py)) { $py = 'python' }
 Push-Location $PSScriptRoot
 try {
     $src = 'lane_ram', 'cyclic_ca', 'video_timing', 'sdram', 'noise_field' | ForEach-Object { Join-Path $root "src\$_.v" }

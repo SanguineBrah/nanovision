@@ -6,6 +6,7 @@ the brain's register port (63 / 81 / 82), whole frames run against an SDRAM mode
     .venv\\Scripts\\python tools\\test_geng.py [--frames 3] [--p0 900] [--p1 7] [--p2 37] [--p3 0]
 """
 import argparse
+import shutil
 import os
 import subprocess
 import sys
@@ -474,16 +475,18 @@ def main():
         if y == VA + 1:
             nframes += 1
 
-    IV = os.path.join(os.path.dirname(ROOT), "nanovision", ".tools", "iv", "mingw64", "bin")
+    IV = os.path.join(ROOT, ".tools", "iv", "mingw64", "bin")             # the bundled Icarus, else the PATH
+    if not os.path.isdir(IV):
+        IV = os.path.dirname(shutil.which("iverilog") or "iverilog")
     env = dict(os.environ, PATH=IV + os.pathsep + os.environ["PATH"])
     fb = open(os.path.join(ROOT, "src", "feedback.v")).read()
     i0 = fb.index("module turb_sin"); i1 = fb.index("endmodule", i0) + len("endmodule")
     open(os.path.join(ROOT, "sim", "_turb_sin.v"), "w").write(fb[i0:i1] + chr(10))
-    r = subprocess.run([os.path.join(IV, "iverilog.exe"), "-g2012", "-o", "sim/tb_geng.vvp", f"-DTB_HA={HA}", f"-DTB_HT={HT}", "sim/tb_geng.v", "src/geng.v",
+    r = subprocess.run([os.path.join(IV, "iverilog"), "-g2012", "-o", "sim/tb_geng.vvp", f"-DTB_HA={HA}", f"-DTB_HT={HT}", "sim/tb_geng.v", "src/geng.v",
                         "src/gp.v", "sim/_turb_sin.v"], cwd=ROOT, capture_output=True, text=True, env=env)
     if r.returncode:
         sys.exit(r.stdout + r.stderr)
-    subprocess.run([os.path.join(IV, "vvp.exe"), "-n", "sim/tb_geng.vvp"], cwd=ROOT, capture_output=True, text=True, env=env)
+    subprocess.run([os.path.join(IV, "vvp"), "-n", "sim/tb_geng.vvp"], cwd=ROOT, capture_output=True, text=True, env=env)
     got_w, got_p, misses = [], {}, []
     fr, last_y = 0, None
     for ln in open(os.path.join(ROOT, "sim", "geng_out.txt")):

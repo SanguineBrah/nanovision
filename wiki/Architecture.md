@@ -5,11 +5,11 @@ and, most importantly, the order of the stages. That order decides which effects
 time and which ones only change what you see.
 
 The detail is on these pages:
-[Video-Pipeline](Video-Pipeline) (timing, SDRAM, HDMI and LCD output),
-[Generators](Generators) (everything that puts light into the picture),
-[Feedback-and-Colour](Feedback-and-Colour) (the feedback loop, colour and the output effects),
-[Geometry-Engine](Geometry-Engine), [Audio-Analysis](Audio-Analysis), [Brain](Brain) and
-[Register-Map](Register-Map).
+[Video-Pipeline](Video-Pipeline.md) (timing, SDRAM, HDMI and LCD output),
+[Generators](Generators.md) (everything that puts light into the picture),
+[Feedback-and-Colour](Feedback-and-Colour.md) (the feedback loop, colour and the output effects),
+[Geometry-Engine](Geometry-Engine.md), [Audio-Analysis](Audio-Analysis.md), [Brain](Brain.md) and
+[Register-Map](Register-Map.md).
 
 ## The idea in one paragraph
 
@@ -95,9 +95,8 @@ writes.
 
 The BL616 is Sipeed's USB debugger chip on the Tang Nano 20K. Sipeed's firmware starts the brain
 image only when the board powers up without a USB host, so a released unit is powered from a
-charger (see [Hardware](Hardware) and [Programming](Programming)). If no register write arrives
-within 20 seconds of configuration, the FPGA draws a caption over the picture ("BRAIN NOT RUNNING /
-POWER FROM A USB CHARGER, / NOT A COMPUTER", `nobrain.v`). The first write removes it.
+charger (see [Hardware](Hardware.md) and [Programming](Programming.md)). If the brain does not start,
+the FPGA shows a caption saying so (see [Generators](Generators.md#overlay-the-no-brain-caption)).
 
 ## Clocks
 
@@ -132,7 +131,7 @@ The simulation runs at cell resolution. The cells become pixels only at the very
 buffer holds one value per cell, the geometry engine picks a cell column per output pixel, and the
 smoothing stage interpolates between cells. On the LCD the content frame is composed at 30 Hz and
 stored in SDRAM. The panel then shows each stored frame twice from its own timing (see
-[Video-Pipeline](Video-Pipeline#lcd-output)).
+[Video-Pipeline](Video-Pipeline.md#lcd-output)).
 
 ## The register link
 
@@ -154,8 +153,8 @@ Each frame, the brain reads a block of status words (statistics of the picture, 
 governor level, SDRAM health), pulls the audio samples, computes, and writes the registers that
 changed. Status word 0x80 always reads `0x4E56` ("NV"), which identifies the bitstream.
 Registers 63, 81 and 82 are the geometry engine's program port (address, low half, high half +
-write). Writes to 0x70..0x7F go to a mailbox; 0x70 carries the brain's audio level and beat, which
-light LED5. The full map is on [Register-Map](Register-Map).
+write). Writes to 0x70 set the audio mailbox: the brain's audio level and beat, which light LED5.
+The full map is on [Register-Map](Register-Map.md).
 
 Register writes take effect within a few clocks. Some values are latched once a frame in vertical
 blanking: the feedback transform, the palette, the attractor's budget and whether the CA steps.
@@ -184,10 +183,8 @@ frame; `V_ACTIVE` is 1080 (HDMI) or 480 (LCD).
 While grid row *s* is on screen (4 lines on HDMI, 2 on the LCD):
 
 1. **Noise field** generates row *s* + 2 into a ring of 3 row buffers.
-2. **CA** loads row *s* + 3 of the current generation from SDRAM into a ring of 7 row buffers and
-   a copy for the compositor. If this frame computes a generation, it then computes new row *s*
-   from old rows *s*−3..*s*+3 (a 7 × 7 window) and writes it back to SDRAM. Row *s* is already in
-   the display line buffer, so the screen always shows one complete generation.
+2. **CA** loads row *s* + 3 and, if this frame steps, computes and writes back new row *s* (see
+   [Generators](Generators.md#grid-and-storage)).
 3. **Compositor** prepares row *s* + 1. For every cell it reads the feedback source pixel from the
    previous frame, then blends, writes the result into the display line buffer and a write-back ring,
    and writes row *s* − 1 (now with both vertical neighbours) through the write-back filter to SDRAM.
@@ -249,8 +246,8 @@ system remembers:
 
 The flash governor and the statistics measure the **composite**, before the geometry engine,
 smoothing and output glitch. Display-only stages are therefore limited by their own rules in
-reduced-flash mode, not by the governor. See [Feedback-and-Colour](Feedback-and-Colour#reduced-flash-mode)
-and [Photosensitivity](Photosensitivity).
+reduced-flash mode, not by the governor. See [Feedback-and-Colour](Feedback-and-Colour.md#reduced-flash-mode)
+and [Photosensitivity](Photosensitivity.md).
 
 ## Resource notes
 

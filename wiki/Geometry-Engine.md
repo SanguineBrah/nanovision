@@ -8,9 +8,9 @@ these programs: mirrors, water reflections, drums, glass rods, lenses, kaleidosc
 New effects are new programs, and adding one does not need an FPGA rebuild.
 
 The engine is **display only**. It reads the frame the compositor stored in SDRAM, but never writes it back. The
-feedback loop (see [Feedback and Colour](Feedback-and-Colour)) does not see the geometry, so a geometry effect
-cannot build up through feedback. This keeps strong geometry from turning into the "noise soup" that harsh
-whole-picture operations cause in a feedback loop.
+feedback loop (see [Feedback and Colour](Feedback-and-Colour.md)) does not see the geometry, so a geometry effect
+cannot build up through feedback. This keeps strong geometry from compounding, frame after frame, into
+fine-grained noise, as harsh whole-picture operations do inside a feedback loop.
 
 Contents:
 
@@ -25,10 +25,12 @@ Contents:
 9. [SDRAM fetch bandwidth](#sdram-fetch-bandwidth)
 10. [Assembler syntax and directives](#assembler-syntax-and-directives)
 11. [Row and column programs: conventions and composition](#row-and-column-programs-conventions-and-composition)
-12. [Parameters, music and the director](#parameters-music-and-the-director)
-13. [The brain's write port](#the-brains-write-port)
-14. [Worked example: `pulse.gpa`](#worked-example-pulsegpa)
-15. [Writing and checking a new program](#writing-and-checking-a-new-program)
+12. [Programs at a glance](#programs-at-a-glance)
+13. [Pairing rules](#pairing-rules)
+14. [Parameters, music and the director](#parameters-music-and-the-director)
+15. [The brain's write port](#the-brains-write-port)
+16. [Worked example: `pulse.gpa`](#worked-example-pulsegpa)
+17. [Writing and checking a new program](#writing-and-checking-a-new-program)
 
 Numbers below are given for the HDMI build (1920 x 1080 shown as a 480 x 270 grid of 4 x 4-pixel cells) with
 the LCD build (800 x 480 shown as 400 x 240 cells of 2 x 2 pixels) in brackets where it differs. Both run the
@@ -56,7 +58,7 @@ pixel clock at 74.25 MHz.
 ```
 
 `geng.v` is instantiated inside `feedback.v`; its row fetch is an SDRAM client and its column and light feed the
-display stage at the end of `feedback.v`. See [Video Pipeline](Video-Pipeline) for the stages before and after.
+display stage at the end of `feedback.v`. See [Video Pipeline](Video-Pipeline.md) for the stages before and after.
 
 Two control bits switch the engine:
 
@@ -129,10 +131,8 @@ program is running waits in its pending flag. The ROW event fires on every line.
 starts a fetch on the lines where one is due (see below), so it can spread a row's work over that row's lines.
 
 `IN ROW` reads `(y + CELL - 1) >> CELL_LOG2` for the line `y` being prepared: the grid row that the row-mode
-fetch on that line serves. `IN Y` reads the line being prepared.
-On the LCD build (2 × 2 cells) a line-mode program still fetches only once per grid row. Its ROW events then
-read `IN Y` as y + 1 (line 0 stays 0), so the odd/even split a line-mode program may use is kept: `ball`, for
-example, writes its fetch list on even lines and its light on odd ones.
+fetch on that line serves. `IN Y` reads the line being prepared (for line-mode programs on the LCD, see
+[line mode and row mode](#line-mode-and-row-mode)).
 
 ### State
 
@@ -222,7 +222,7 @@ renormalises the result.
 | 8 | `WIDTH` | the picture width in pixels (1920 [800]) |
 | 9 | `HEIGHT` | the picture height in grid rows (270 [240]) |
 | 10 | `PICW` | the picture width in cells (480 [400]) |
-| 11 | `SAFE` | 1 in reduced-flash mode (see [Photosensitivity](Photosensitivity)) |
+| 11 | `SAFE` | 1 in reduced-flash mode (see [Photosensitivity](Photosensitivity.md)) |
 | 32 .. 63 | `P0 .. P31` | the parameters |
 
 Music reaches programs **through parameters** (P8 .. P13, written by the brain every frame; see
@@ -295,8 +295,9 @@ When the mark is missing, the table belongs to another program and the program s
   chosen by the row's parity. The fetch gets a whole grid row of time: 8800 clocks on HDMI, 7920 on the LCD.
   Steep or slanted walks need this longer window. `kaleido.gpa`, `radial.gpa` and `prism.gpa` use row mode on HDMI.
 
-On the LCD, a line-mode program still sees `IN Y` change on every line, so it can split its work by line parity.
-`ball.gpa`, for example, writes its fetch list on even lines and its column list on odd ones.
+On the LCD (2 × 2 cells), a line-mode program still fetches only once per grid row, but it sees `IN Y` change on
+every line: its ROW events read `IN Y` as y + 1 (line 0 stays 0), so a program can still split its work by line
+parity. `ball.gpa`, for example, writes its fetch list on even lines and its column list (its light) on odd ones.
 
 A fetch that has not finished when the next one starts is cut short. The engine counts the cut (status
 `miss`, plus the line of the last cut), and the unfetched cells keep the line buffer's old contents, which shows
@@ -317,7 +318,7 @@ A small mirrored chamber is a kaleidoscope's square tube of mirrors (`kaleido.gp
 `CX + CW <= GW` and `CY + CH <= GH`.
 
 Each fetched word's top byte (the deposited light of the attractor, see
-[Generators](Generators)) is added to R, G and B with saturation as the word enters the line buffer, the same way
+[Generators](Generators.md)) is added to R, G and B with saturation as the word enters the line buffer, the same way
 the compositor adds it.
 
 ### The fetch list
@@ -417,9 +418,9 @@ ROW program and nothing from the LINE program, so each list stays in force for t
 | row fetch, row mode | ~8800 clocks for 480 cells | ~7920 for 400 cells | one fetch per grid row |
 
 Both programs of a pair share the per-line budget, which is the main reason some pairs cannot run together (see
-[Effects: Pairing rules](Effects#pairing-rules)). Five row programs pair only with `cols_plain`: `drops` and
-`shuffle` leave a line too little time for any other, `tri` and `hex` leave too little program memory, and `prism`
-sets the column fold itself. Expensive work such as sorting drops,
+[Pairing rules](#pairing-rules)). Six row programs pair only with `cols_plain`: `drops` and `shuffle` leave a
+line too little time for any other, `tri` and `hex` leave too little program memory, `prism` sets the column fold
+itself, and `lens` hands on a horizontal magnification that only `cols_plain` carries. Expensive work such as sorting drops,
 precomputing a tile table or staging a band's mirror list goes into FRAME or is spread over several lines.
 
 ---
@@ -451,7 +452,7 @@ streaks on the right of the picture. Ways to stay inside the budget:
 - Keep jumps on the fetch list within a few tiles.
 
 The fetch only counts its cuts; it never stalls the display. Watch the `miss` count (see
-[Register Map](Register-Map)) when testing a new row program with the deposit engines running.
+[Register Map](Register-Map.md)) when testing a new row program with the deposit engines running.
 
 ---
 
@@ -495,9 +496,11 @@ a shared `END`.
 Snippets in this release:
 
 - `_rowout.inc`: a row program's row outputs (`V0 U0 DUC DVC`) blended toward the plain row by the amount P15.
+  Used by floor, drum, glass, wobble, parallax and kaleido.
 - `_light.inc`: the line's light, blended toward 1 by P15, handed on in `m13` and written to `S0`, with `DS` and
-  `DDS` set to 0.
-- `_drumframe.inc`: the drum family's FRAME logic (size latching, travel, roll-to-axis, camera).
+  `DDS` set to 0. Used by floor, drum, glass, wobble, parallax, concertina, reels, lifts, equaliser and shuffle.
+- `_drumframe.inc`: the drum family's FRAME logic (latched radius, travel and wrap, rolling to the axis, the camera
+  wrapped into the surface's period). Used by drum and glass.
 
 ---
 
@@ -556,6 +559,117 @@ Two consequences of sharing:
 
 ---
 
+## Programs at a glance
+
+Word counts are for the HDMI build; two LCD programs differ by one word (drops 750, hex 753). In the Fetch column,
+"line" means line mode on HDMI (on the LCD every program runs in row mode), and "row" means row mode on both
+builds. What each program looks like, its family and its partners are on [Effects](Effects.md#overview-table).
+
+| Program | Side | Words | Fetch | Lists written |
+|---|---|---|---|---|
+| rows_plain | row | 27 | compositor's rows | |
+| pulse | row | 59 | line | |
+| concertina | row | 81 | line | |
+| equaliser | row | 159 | line | |
+| nod | row | 92 | line | |
+| drops | row | 751 | line | fetch + column |
+| water2 | row | 223 | line | fetch |
+| wobble | row | 102 | line | |
+| floor | row | 164 | line | |
+| parallax | row | 111 | line | |
+| reels | row | 83 | line | |
+| lifts | row | 83 | line | |
+| drum | row | 152 | line | |
+| glass | row | 150 | line | |
+| lens | row | 80 | line | |
+| ball | row | 528 | line | fetch + column |
+| tiles | row | 74 | line | |
+| kaleido | row | 111 | row | |
+| radial | row | 503 | row | fetch |
+| prism | row | 740 | row | fetch |
+| shuffle | row | 463 | line | fetch + column |
+| tri | row | 725 | line | fetch + column |
+| hex | row | 752 | line | fetch + column |
+| cols_plain | column | 13 | | |
+| wavy | column | 64 | | |
+| sway | column | 54 | | |
+| vlens | column | 151 | (turns the fetch on) | fetch + column |
+| vdrum | column | 359 | | column |
+| vglass | column | 477 | | column |
+| mirror | column | 147 | | |
+
+---
+
+## Pairing rules
+
+A row program and a column program may run together only if `pair_ok(rows, cols)` in `tools/host_gp.py` (and
+`pair_ok` in `firmware/bl616_brain/gp_dir.c`) is true. With 23 row programs and 7 column programs there are 161
+combinations, of which **96 pairs are allowed**, on both the HDMI and the LCD build. `tools/check_gp_progs.py`
+checks exactly these 96, with the walked parameters and the brain's own settings at their extremes.
+
+### The rules
+
+1. **Never two column-list writers.** `CL_WRITERS` = ball, drops, shuffle, tri, hex (rows) and vlens, vdrum,
+   vglass (columns). The column list is one list per line: entries from two programs would interleave out of
+   order, which the hardware cannot read.
+2. **Solo row programs pair with `cols_plain` only.** `SOLO_ROWS` = prism, drops, tri, hex, shuffle.
+   - drops and shuffle leave too little of a line's clock budget for any other column program;
+   - tri and hex leave too little program memory;
+   - prism sets the columns' `PERIOD` and `FOLD` itself to repeat its fetched period.
+3. **Both programs must fit in program memory:** row words + column words + 1 (the shared `END`) must be at most
+   768. It rules out ball, radial and shuffle with vdrum or vglass, and prism, drops, tri and hex with any
+   column program except cols_plain. Rule 2 also excludes most of these pairs.
+4. **No drum, rod or lens across another.** None of drum, glass, lens (rows) pairs with any of vdrum, vglass, vlens
+   (columns), not even with its own kind: crossed cylinders and lenses do not read as one object.
+5. **The two lenses pair only with the plain program.** lens and vlens are meant to magnify equally both ways:
+   - `vlens` magnifies vertically through the fetch list over `rows_plain`'s rows, so it pairs with `rows_plain`
+     only;
+   - `lens` magnifies horizontally through the column scale it hands on (`m14`), which `mirror` drops (it carries
+     only the pan), `wavy` squeezes unevenly and `sway` shears, so it pairs with `cols_plain` only.
+6. **Floor and parallax not with the mirror.** Their sideways scale goes through `m14`, and the mirror carries only
+   the pan, so under the mirror they would lose their perspective across the line.
+7. **Ball not with mirror or wavy.** Together they run about 6 % over a line's clock budget. (Ball with sway fits,
+   because ball's column list carries only its light.)
+8. **Floor not with vglass.** With floor's corridor on (the floor mirrored as a ceiling), the pair runs over a line's
+   clock budget.
+
+Rules 4 to 8 are the explicit `NO_PAIRS` list. Rule 1 also excludes ball with vlens, vdrum and vglass; rule 3
+excludes some of these too.
+
+### The allowed pairs
+
+| Row program | cols_plain | mirror | wavy | sway | vlens | vdrum | vglass |
+|---|---|---|---|---|---|---|---|
+| rows_plain | yes | yes | yes | yes | yes | yes | yes |
+| water2 | yes | yes | yes | yes | | yes | yes |
+| floor | yes | | yes | yes | | yes | |
+| drum | yes | yes | yes | yes | | | |
+| tiles | yes | yes | yes | yes | | yes | yes |
+| wobble | yes | yes | yes | yes | | yes | yes |
+| parallax | yes | | yes | yes | | yes | yes |
+| glass | yes | yes | yes | yes | | | |
+| kaleido | yes | yes | yes | yes | | yes | yes |
+| pulse | yes | yes | yes | yes | | yes | yes |
+| lens | yes | | | | | | |
+| concertina | yes | yes | yes | yes | | yes | yes |
+| reels | yes | yes | yes | yes | | yes | yes |
+| lifts | yes | yes | yes | yes | | yes | yes |
+| equaliser | yes | yes | yes | yes | | yes | yes |
+| nod | yes | yes | yes | yes | | yes | yes |
+| ball | yes | | | yes | | | |
+| radial | yes | yes | yes | yes | | | |
+| prism | yes | | | | | | |
+| drops | yes | | | | | | |
+| shuffle | yes | | | | | | |
+| tri | yes | | | | | | |
+| hex | yes | | | | | | |
+
+Totals: rows_plain 7; water2, tiles, wobble, kaleido, pulse, concertina, reels, lifts, equaliser and nod 6 each;
+parallax 5; floor, drum, glass and radial 4 each; ball 2; lens, prism, drops, shuffle, tri and hex 1 each.
+That is 96 pairs.
+
+---
+
 ## Parameters, music and the director
 
 ### Music parameters
@@ -571,7 +685,7 @@ The brain writes these every frame, for every program (`firmware/bl616_brain/gp_
 | P12 | bass | treble |
 | P13 | the beat pulse: 255 on a confident downbeat, 192 on other locked beats, then decaying by about 1/8 per frame | the beat phase: 0 .. 255 per beat, running at the tempo and pulled toward 0 at each beat |
 
-The bytes in P8, P11 and P12 are the brain's audio features (0 .. 127) doubled. See [Audio Analysis](Audio-Analysis) for how
+The bytes in P8, P11 and P12 are the brain's audio features (0 .. 127) doubled. See [Audio Analysis](Audio-Analysis.md) for how
 they are measured.
 
 ### The amounts
@@ -584,16 +698,16 @@ blend folds or stretches them.
 
 ### How the director picks and glides programs
 
-The brain's drift engine keeps choosing a geometry "slot" through display fields: a row mode
-(plain / water / floor / drum / tiles) and the mirror on or off. See [Brain](Brain) and
-[Register Map](Register-Map). The director (`gp_dir.c`, mirrored by `tools/host_gp.py`) maps each slot to a
-**family** of programs and draws one at random. The family lists are in [Effects](Effects#families).
+The brain's drift engine keeps choosing a geometry "slot" through director fields: a row mode
+(plain / water / floor / drum / tiles) and the mirror on or off. See [Brain](Brain.md) and
+[Register Map](Register-Map.md). The director (`gp_dir.c`, mirrored by `tools/host_gp.py`) maps each slot to a
+**family** of programs and draws one at random. The family lists are in [Effects](Effects.md#families).
 
 Each frame, for each side (rows, columns):
 
 1. **Filter the family.** Leave out music-only programs (`pulse`, `equaliser`) in silence, and calm-only programs
    (`drops`: drawn below energy 128, kept until 144). Also leave out any program that cannot pair with the other
-   side's current program (`pair_ok`). If nothing is left, use the family's pairable programs, and failing that,
+   side's current program (`pair_ok`, see [Pairing rules](#pairing-rules)). If nothing is left, use the family's pairable programs, and failing that,
    the plain program. While feedback is off (and reduced-flash mode is off), rows are always `rows_plain`.
 2. **Switch only through zero.** If the current program is no longer allowed, or a phrase boundary asked for a
    redraw, the amount glides down to 0. At 0 a new program is drawn, its walked parameters get random starting
@@ -604,7 +718,7 @@ Each frame, for each side (rows, columns):
    picks a new target when it arrives. Busy music (the kick or hi-hat onset density) adds steps, up to twice the
    pace. A chord change (harmonic change above 64, at most once every 2 s) sends every walk to a new target.
 4. **Map drift fields.** Some programs take parameters from drift fields instead of walks: water2, floor, drum,
-   glass, tiles, vdrum, vglass and mirror (see each in [Effects](Effects)). The mirror's parameters additionally
+   glass, tiles, vdrum, vglass and mirror (see each in [Effects](Effects.md)). The mirror's parameters additionally
    glide 1/16 of the way per frame, and a change of mirror side glides the mirror out and back in.
 5. **Write only what changed.** Parameters are written in runs of consecutive numbers.
 
@@ -752,10 +866,10 @@ amount 0, `q = 0`, so `V0` is each line's own row and `m14 = 1`, `m15 = 0`: the 
    Busy programs (ball, drops, the shuffles) also get a long stress run, and the rods get a sweep of every
    position near the screen edges.
 4. Run `tools/gen_gp_tables.py`, then again with `NV_VIDEO=lcd`, to regenerate `gp_tables.h` and
-   `gp_tables_lcd.h`. Rebuild and flash the brain (see [Programming](Programming)).
+   `gp_tables_lcd.h`. Rebuild and flash the brain (see [Programming](Programming.md)).
 5. If the program takes parameters from drift fields, or belongs in `FULL_AMOUNT`, also edit
    `firmware/bl616_brain/gp_dir.c` (`params()` and the `FULL_AMOUNT` test), which are written out by hand.
 
-Effects are judged one at a time on a real display. The checker catches what the hardware cannot do, not what
-looks bad. Keep motion smooth (no stepping at cell resolution, no live rotation of the row walk), keep
-repeats mirrored so no seams show, and keep the weakest setting visible and the strongest within reason.
+The checker catches what the hardware cannot do, not what looks bad. Keep motion smooth (no stepping at cell
+resolution, no live rotation of the row walk), keep repeats mirrored so no seams show, and keep the weakest setting
+visible and the strongest within reason.

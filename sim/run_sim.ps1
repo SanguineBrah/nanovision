@@ -4,6 +4,7 @@
 #   usage: .\sim\run_sim.ps1            (Icarus Verilog expected in .tools\iv\mingw64\bin)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
+$py = Join-Path $root '.venv\Scripts\python.exe'; if (-not (Test-Path $py)) { $py = 'python' }
 $iv   = Join-Path $root '.tools\iv\mingw64\bin'
 $env:PATH = "$iv;$env:PATH"
 # Gowin's primitive models: $env:GOWIN_SIMLIB, else the default Gowin EDA V1.9.10 install folder
@@ -26,6 +27,6 @@ try {
     if ($LASTEXITCODE) { throw 'compile failed' }
     "simulating ${w}x$h ($words symbol periods)..."
     & vvp.exe -n tb.vvp "+words=$words" | Select-Object -Last 2
-    & (Join-Path $root '.venv\Scripts\python.exe') check_hdmi.py symbols.txt --w $w --h $h --htotal $htot --vic $vic
+    & $py check_hdmi.py symbols.txt --w $w --h $h --htotal $htot --vic $vic
     exit $LASTEXITCODE
 } finally { Pop-Location }

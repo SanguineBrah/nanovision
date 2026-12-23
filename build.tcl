@@ -100,6 +100,7 @@ if {$lcd} {
 if {$sd2x} {
     # the SDRAM controller's own clock (99 MHz; 135 with sd135), asynchronous to the pixel clock (sdram_cdc.v
     # crosses it)
+    file mkdir impl
     set fi [open constraints/nanovision.sdc r]; set fo [open impl/build.sdc w]
     foreach line [split [read $fi] "
 "] {

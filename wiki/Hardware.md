@@ -7,12 +7,13 @@
 | Sipeed **Tang Nano 20K** | GW2AR-LV18QN88C8/I7 FPGA, 64 Mbit in-package SDRAM, 27 MHz oscillator, BL616 USB debugger / microcontroller |
 | **PCM1808** ADC module | the common blue/purple breakout with a 3.5 mm jack; stereo, 24-bit |
 | a display | **HDMI** monitor or TV (1080p30 input), **or** the Sipeed **5" 800x480 RGB LCD** on the board's 40-pin LCD connector |
-| power-only USB-C socket | a breakout with 5.1 kΩ CC resistors, plus a Schottky diode (for a standalone unit, see below) |
+| USB charger | not a computer's USB port (see below); plugs into the board's own USB-C port or into the optional socket below |
+| power-only USB-C socket (optional) | a breakout with 5.1 kΩ CC resistors, plus a Schottky diode, for an enclosed unit (see below) |
 | hookup wire | about 9 wires; keep the clock wires short |
 | line-level music source | the line or headphone output of a player, mixer or AV receiver |
 
 The HDMI and LCD builds use the same board and the same ADC wiring. Only the bitstream and the brain image differ
-(see [Building](Building)).
+(see [Building](Building.md)).
 
 ## Audio ADC (PCM1808)
 
@@ -41,7 +42,7 @@ are 3V3 and GND. The silkscreen prints the FPGA pin number beside each header pi
 - If long wires ring (clicks, drop-outs), add a 22-47 Ω series resistor at the Nano end of SCKI and BCK.
 - Feed it **line level** (up to about 3 V peak-to-peak). A microphone needs a preamp.
 - If the source is a computer's headphone jack, turn its volume up: the signal-to-noise gets better and the
-  noise gate (see [Audio analysis](Audio-Analysis)) still reads idle hiss as silence.
+  noise gate (see [Audio analysis](Audio-Analysis.md)) still reads idle hiss as silence.
 
 **Pins chosen so that mistakes stay harmless**
 - A microSD card left in the slot: the card's clock (FPGA 83) is held low, so the card never leaves idle, and
@@ -66,22 +67,21 @@ The brain runs on the board's BL616. Sipeed's firmware on that chip only starts 
 **without a USB host**. On a computer's USB port the BL616 stays a USB debugger, and the picture runs without its
 brain.
 
-A finished unit therefore never exposes the board's own USB-C port. Power it through a **power-only USB-C socket**
-instead:
+So power it from a USB charger. A charger in the board's own USB-C port works. For an enclosed unit, where
+someone might later plug it into a computer, you can add an optional **power-only USB-C socket** and keep the
+board's own port inside the case:
 
 - the socket's CC1 and CC2 pins go to GND through 5.1 kΩ each, so USB-C chargers supply 5 V;
 - D+ and D- are not connected;
 - VBUS goes through a Schottky diode to J5 pin 1 (+5V), and GND goes to J5 pin 2.
 
 A data cable from a PC into that socket then only powers the unit. The board's own USB-C port stays inside the
-case for programming. The diode keeps a PC on that port from back-feeding the charger.
-
-Measure the whole unit's current when you first build it. The LCD's backlight draws the most. A PC port gives
-500-900 mA; a phone charger gives 2 A or more.
+case for programming. If that port is plugged into a PC while the socket is powered, the diode stops the PC's
+5 V from reaching the charger.
 
 ## Full-flash jumper
 
-A standalone unit starts in [reduced-flash mode](Photosensitivity). To start without it, fit a wire from
+A standalone unit starts in [reduced-flash mode](Photosensitivity.md). To start without it, fit a wire from
 **J6 pin 4** (FPGA 85) to a GND pin (J5 pin 15 or J6 pin 20) **before power-up**. The brain reads the jumper once,
 when it starts.
 
@@ -95,7 +95,7 @@ when it starts.
 |---|---|
 | 0 | PLL locked |
 | 1 | heartbeat: toggles every 30 frames |
-| 2 | HDMI hot-plug detect |
+| 2 | HDMI hot-plug detect (LCD build: always on) |
 | 3 | a register command arrived from the brain |
 | 4 | cellular automaton running |
 | 5 | music beat |
@@ -114,12 +114,11 @@ anything permanent to them yet.
 These are the only header pins that are free in both the HDMI and the LCD build. Until the panel exists, the
 bitstreams ignore pin 73 (the panel receiver is held idle), so nothing on that line can change a setting. Both
 pins are also wired to two BL616 GPIOs. In a standalone unit the brain leaves those as inputs, so only the FPGA and the panel drive the
-lines. What Sipeed's debugger firmware does with them while the board is on a computer has not been checked yet.
-Leave J6 pins 1 and 2 unconnected for now.
+lines. Leave J6 pins 1 and 2 unconnected for now.
 
 ## Pins left alone
 
 - 52, 53: the HDMI socket's EDID bus. A monitor would see I2C garbage.
 - 13, 71, 72, 75, 76, 86: wired to the BL616 (73 and 74 too, provisionally reserved for the planned control panel).
 - 81-84: not on the headers. They only reach the microSD slot, which the design does not use.
-- 25-42: the LCD connector (the LCD build drives it; HDMI shares 26 and 33-40 with it).
+- 25-42, 48, 49, 77: the LCD connector (the LCD build drives it; HDMI shares 26 and 33-40 with it).

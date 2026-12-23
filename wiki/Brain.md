@@ -7,15 +7,15 @@ whatever registers should change. Nothing in it is a hand-made "effect": it expl
 parameter space with random walks, jumps, searches and a curator, and the music sets the pace.
 
 This page covers the brain's start-up, its frame loop and every mechanism that moves a register.
-For the audio features it uses, see [Audio-Analysis](Audio-Analysis). For the registers
-themselves, see [Register-Map](Register-Map).
+For the audio features it uses, see [Audio-Analysis](Audio-Analysis.md). For the registers
+themselves, see [Register-Map](Register-Map.md).
 
 | File | Job |
 |---|---|
 | `main.c` | boot, UART link, frame timer, recovery, diagnostics |
 | `brain.c` / `brain.h` | the frame loop: drift, energy, curator, novelty, governor, modulation, glitch seasons |
 | `brain_tables.h` | generated: drift entries, curated automaton rules, modulation source list |
-| `audio.c`, `beat.c`, `spectral.c`, `music.c`, `metre.c`, `tone.c` | audio analysis ([Audio-Analysis](Audio-Analysis)) |
+| `audio.c`, `beat.c`, `spectral.c`, `music.c`, `metre.c`, `tone.c` | audio analysis ([Audio-Analysis](Audio-Analysis.md)) |
 | `osc.c` | coupled oscillators (modulation sources 29..31) |
 | `ca_search.c` | background search for good cellular-automaton rules |
 | `attr_search.c` | background search for strange-attractor parameters that draw well |
@@ -23,9 +23,8 @@ themselves, see [Register-Map](Register-Map).
 | `nv_mode.h` | screen size and cell size (HDMI 1920×1080 in 4×4 cells, LCD 800×480 in 2×2 cells) |
 | `nv_quiet.h` | forced into every source: `printf`/`puts` compile to nothing (nothing reads the console) |
 
-During development the C brain was checked register-for-register, frame by frame, against a
-reference model of the same logic in Python. That is why the code is integer-only wherever
-bit-exactness mattered, and why each module draws from its own xorshift generator.
+The code is integer-only wherever results must be exactly reproducible, and each module draws from its own
+xorshift generator.
 
 ---
 
@@ -35,7 +34,7 @@ bit-exactness mattered, and why each module draws from its own xorshift generato
 
 * Sipeed's **debugger firmware stays at flash `0x0`**. It provides USB-JTAG programming and the
   USB serial port. Never overwrite it.
-* The brain image goes at **`0x40000`** (the secondary-boot slot). See [Programming](Programming).
+* The brain image goes at **`0x40000`** (the secondary-boot slot). See [Programming](Programming.md).
 * At power-up the debugger checks for a **USB host**. With a computer attached, it stays a
   debugger and the brain never starts. Powered from a charger or a power-only cable, it hands
   over to `0x40000`.
@@ -45,11 +44,12 @@ bit-exactness mattered, and why each module draws from its own xorshift generato
 
 ### Start-up sequence (`main.c`)
 
-0. **Watchdog:** an 8 s hardware watchdog resets the BL616 if the brain stops (fed during start-up and once per
-   frame), so a hung brain restarts instead of leaving the picture frozen in its last state.
+First, an 8 s hardware **watchdog** is started. It resets the BL616 if the brain stops (it is fed during start-up
+and once per frame), so a hung brain restarts instead of leaving the picture frozen in its last state. Then:
+
 1. **UART1** on GPIO11 (TX) / GPIO13 (RX) at **115200 baud**. This is the FPGA's control link
    (the same 4-byte protocol as everything else; see
-   [Register-Map](Register-Map#the-link-protocol)). The BL616's JTAG lines to the FPGA (GPIO10,
+   [Register-Map](Register-Map.md#the-link-protocol)). The BL616's JTAG lines to the FPGA (GPIO10,
    12, 14, 16) are set to floating inputs so the FPGA sees no stray edges.
 2. **Find the FPGA:** read status `0x80` every 200 ms until it returns the marker `0x4E56`. The
    FPGA configures itself from its own flash at power-up, so this can take a moment.
@@ -70,7 +70,7 @@ bit-exactness mattered, and why each module draws from its own xorshift generato
    engine is there.
 7. **Full-flash jumper:** wait 500 ms (the FPGA needs 8 frames to settle the pin), then read
    status `0x85` bit 15 three times. Two of three set means the jumper (FPGA pin 85, J6 pin 4,
-   wired to GND) is fitted. See [Photosensitivity](Photosensitivity) and [Hardware](Hardware).
+   wired to GND) is fitted. See [Photosensitivity](Photosensitivity.md) and [Hardware](Hardware.md).
 8. **`brain_take_over`** (next section).
 9. **Frame loop:** `brain_frame()` every 33 333 µs on the BL616's timer. If the loop falls more
    than 0.5 s behind, it does not try to catch up.
@@ -93,7 +93,7 @@ flash on from power-up until a host first writes `R_SAFE`, and turns it on when 
 But the FPGA counts any talking device as a host, including the brain, so the automatic mode would switch
 off. With the jumper fitted, the brain
 leaves `R_SAFE[0]` alone and the picture runs unconstrained. Read
-[Photosensitivity](Photosensitivity) before fitting it.
+[Photosensitivity](Photosensitivity.md) before fitting it.
 
 Take-over ends with a **random start** (`start_shuffle`):
 
@@ -133,7 +133,7 @@ The brain keeps three views of the 128 register addresses:
 * **Modulated registers:** for the 19 modulation targets, the board holds `base + modulation`,
   not the base. Reading such a register back from the FPGA returns the modulated value.
 
-Registers above 95 are not stored by the FPGA (see [Register-Map](Register-Map#addresses-96127)).
+Registers above 95 are not stored by the FPGA (see [Register-Map](Register-Map.md#addresses-96127)).
 Many registers have no flip-flops in the FPGA at all: the modulation routes, drift, the activity
 governor, the Lorenz/LFO and oscillator settings, the audio settings and the mirror and display
 fields. Only the brain reads them, from the FPGA's read-back RAM, which holds all 16 bits of every
@@ -200,14 +200,14 @@ but the brain forces all of them on:
 
 | Group | `R_DRIFT` bit | Contains (examples) |
 |---|---|---|
-| colour | 1 | palette step, offset, speed, phases (16..22); mirror tint |
-| feedback | 2 | mix, decay, zoom, rotation, drift, centre (12..15, 27..31), turbulence, filter, erosion, local blend, Mode 7, display-reader / geometry fields (24, 31, 64), mirror strip |
+| colour | 1 | palette step, offset, speed, phases (16..22) |
+| feedback | 2 | mix, decay, zoom, rotation, drift, centre (12..15, 27..31), turbulence, filter, erosion, local blend, Mode 7 (the in-loop perspective), director fields (24, 31, 64), mirror strip |
 | texture | 3 | noise-field weights and depths (46..56), injected noise (5), picture weight (62), attractor light/density/parameters/family (65, 79, 80, 85, 89), portrait settings, Truchet style (23) |
 | motion | 4 | modulation depths (route `[15:8]`), LFO rates, Lorenz speed, oscillators (77), mirror shape (78, 90, 91), Truchet details (23) |
 | rule | 5 | governor minimum (7), rule B (92..94) |
 | glitch | 11 | glitch and output-glitch amounts, masks (69..72, 83) |
 
-The exact field-to-register mapping is in the [Register-Map](Register-Map).
+The exact field-to-register mapping is in the [Register-Map](Register-Map.md).
 
 **"Resting at zero".** Many entries have a range that extends below zero but are flagged so that
 negative values clamp to 0. A glitch amount with range [-48, 48] therefore sits at exactly 0 for
@@ -224,7 +224,8 @@ Four **walkers** move the entries:
 * **Goals come first.** If the curator or the attractor library has queued target values, idle
   walkers take those first.
 * **Attractor parameters:** when a walker picks one of the attractor's a..d, then 3 times in 4 it
-  takes a whole parameter set from the attractor search's library for the current map family. It
+  takes a whole parameter set from the attractor search's library for the current map family (the mandala reuses
+  the base family's library). It
   walks its own parameter and queues the other three as goals, so the set arrives together.
 * Every period, each walker moves its field by at most `step` toward the target. When it arrives
   (or the entry becomes disabled), the walker goes idle.
@@ -247,7 +248,7 @@ Jumps are discrete changes. There are eight kinds, each belonging to a group:
 | 2 | feedback | feedback blend mode: mix, max, difference or key (`R_FB[3:1]`); feedback on 7 times in 8 |
 | 3 | colour | one palette channel frequency (`R_PFREQ`) |
 | 4 | texture | noise-field control (52): local-mix source or one switch toggled |
-| 5 | motion | one route's **source**: from the base list (none, Lorenz x/y/z, LFO1/2, activity, brightness, roughness, contrast, beat ramp/wave, novelty, slow loudness, structure governor); spectral sources 21..28 half the time when the audio stream is present; coupled oscillators 29..31 a quarter of the rest. **Feedback-motion routes (40..45) never get a level envelope:** sources 9..13, 20, 25..27 are replaced by beat ramp or wave. |
+| 5 | motion | one route's **source**: from the base list (none, Lorenz x/y/z, LFO1/2, activity, brightness, roughness, contrast, beat ramp/wave, novelty, slow loudness, structure governor); spectral sources 21..28 half the time when the audio stream is present; coupled oscillators 29..31 a quarter of the rest. The base list has no level, band or beat-byte source (9..13); those act only through the power-up route defaults (route 37 noise ← bass, route 42 feedback drift x ← treble) until a jump replaces them. **A jump never gives a feedback-motion route (40..45) a level envelope:** sources 20 and 25..27 are replaced there by beat ramp or wave. |
 | 6 | glitch | colour crush / pixel size / rotation (84) or address/data crush (71) |
 | 7 | texture | picture-layer channel or inversion (64) |
 
@@ -295,7 +296,7 @@ second:
 * A target energy 0..255 is drawn at random and held for **3 to 8 minutes**. The energy moves
   toward it **one step per second**, so crossing the whole range takes about 4 minutes. It starts
   at 160.
-* The music's **tone** (`tone.off`, ±80; see [Audio-Analysis](Audio-Analysis#9-calm--intense-tonec))
+* The music's **tone** (`tone.off`, ±80; see [Audio-Analysis](Audio-Analysis.md#9-calm--intense-tonec))
   is added: `en_eff = clamp(energy + tone.off)`.
 * After **60 s of silence**, targets below 128 are raised to 128 (no calm chapters without music).
 
@@ -492,68 +493,38 @@ near-twins merged. New candidates are mutations (±8 per parameter) of library s
 The director chooses two **geometry-engine programs**: a *row* program (how
 display rows are fetched) and a *column* program (how each line's columns are fetched). It loads
 them into the engine, walks their parameters, and **glides** between them. See
-[Geometry-Engine](Geometry-Engine) for the engine and the programs themselves.
+[Geometry-Engine](Geometry-Engine.md) for the engine and the programs themselves.
 
-**Choosing a family.** The director reads the drifted "display" fields as family selectors:
+**Choosing a family.** The director reads drifted fields as family selectors:
 
 | Field | Family |
 |---|---|
-| `dr_mode` = 0 (31 `[9:8]`) | plain rows: plain ×6, pulse, concertina, equaliser, nod, drops |
-| `dr_mode` = 1 | water: perspective water ×2, wobble |
-| `dr_mode` = 2 | floor: floor ×2, parallax, reels, lifts |
-| `dr_mode` = 3, `dr_kind` = 0 (64 `[9]`) | drum: drum ×2, glass, lens, ball |
-| `dr_mode` = 3, `dr_kind` = 1 | tiles: tiles, kaleidoscope, radial, prism, shuffle, triangles, hexagons |
-| `mirror` = 0 (89 `[5:4]`) | plain columns: plain ×4, wavy, sway, vertical lens, vertical drum, vertical glass |
+| `dr_mode` = 0 (31 `[9:8]`) | plain rows |
+| `dr_mode` = 1 | water |
+| `dr_mode` = 2 | floor |
+| `dr_mode` = 3, `dr_kind` = 0 (64 `[9]`) | drum |
+| `dr_mode` = 3, `dr_kind` = 1 | tiles |
+| `mirror` = 0 (89 `[5:4]`) | plain columns |
 | `mirror` ≠ 0 | mirror |
 
-Repeated entries weight the draw. Tables are generated from the program sources into
-`gp_tables.h` (HDMI) and `gp_tables_lcd.h` (LCD sizes).
+The programs in each family are listed in [Effects](Effects.md#families). The tables are generated from the program
+sources into `gp_tables.h` (HDMI) and `gp_tables_lcd.h` (LCD sizes).
 
-**Pairing rules.** A row and column program can run together only if:
+In short, the director draws only programs that can pair with the other side's program, leaves out music-only
+programs in silence and calm-only programs in intense chapters, glides each side's amount out before a change and
+in after it, redraws now and then on a phrase start, walks each program's parameters and writes the music
+parameters P8..P13 every frame. The details, the pairing rules and the parameter table are on
+[Geometry-Engine](Geometry-Engine.md#parameters-music-and-the-director).
 
-* they do not both write the column list,
-* "solo" row programs (prism, drops, shuffle, triangles, hexagons) get plain columns only,
-* the pair is not on the row program's exclusion list,
-* together they fit the engine's **768-word** program memory.
+Two things the brain does around it:
 
-**Other limits on the choice:**
-
-* After 10 s of silence, **music-only** programs (pulse, equaliser) are excluded.
-* **Calm-only** programs (drops) need energy < 128.
-* Row programs other than plain need the feedback on (or reduced-flash mode). The engine fetches
-  rows from the stored frames. While a row program is loaded, the brain holds `R_FB[0]` on at the
-  board, even if drift turns the feedback off, until the rows have glided out.
-
-**Gliding.** Each side has an **amount** 0..256 (P15 rows, P31 columns):
-
-* A change of program first glides the amount out (9 per frame, about 1 s), then loads the new
-  pair while stopped, then glides in.
-* On a **phrase start**, each side has a 1-in-4 chance to redraw another program of the same
-  family.
-* Mirror settings glide by 1/16 of the difference per frame. A change of mirror side glides the
-  mirror out and in.
-
-**Parameters each frame:**
-
-* **Walked parameters:** each program declares parameters with ranges and step sizes. They walk
-  to random targets. Busy music (kick and hats onset density) walks them up to twice as fast, and
-  a **harmonic change** sends every walk to a new target.
-* **Derived parameters:** from the drifted fields (axis, depth, ripple, camera speed and so on),
-  scaled to the screen size. In reduced-flash mode, the floor's magnification and the camera speed
-  are limited.
-* **Music parameters:**
-
-  | Parameter | Content |
-  |---|---|
-  | P8 | snare, timbre |
-  | P9 | bar phase (0..255 per bar) |
-  | P10 | tension: the level's short vs long average, 128 = steady |
-  | P11 | kick, hats |
-  | P12 | bass, treble |
-  | P13 | beat clock: phase in the low byte; the high byte jumps to 255 on a downbeat or 192 on a beat, then decays |
+* Row programs other than plain need the feedback on (or reduced-flash mode), because the engine fetches rows
+  from the stored frames. While a row program is loaded, the brain holds `R_FB[0]` on at the board, even if drift
+  turns the feedback off, until the rows have glided out.
+* In reduced-flash mode, the floor's magnification and the camera speed are limited.
 
 Only changed parameters are sent. The engine's write port is registers 63 (address), 81 (low
-word) and 82 (high word, writes and advances); see [Register-Map](Register-Map#geometry-engine-port-63-81-82).
+word) and 82 (high word, writes and advances); see [Register-Map](Register-Map.md#geometry-engine-port-63-81-82).
 
 ---
 
@@ -568,7 +539,7 @@ word) and 82 (high word, writes and advances); see [Register-Map](Register-Map#g
 | **Portrait steering** | 89 `[3]`, `[7:6]`; 65; 85 `[3]` | while the music phase portrait is on and there is music: tonality picks one of four low-pass/auto settings (with hysteresis); onsets (kick/snare/hats, or a trusted beat) flash its light; the loudness ratio sets its density; noisiness picks the short window |
 | **Attractor light** | 65 `[7:0]` | if the attractor drew fewer points than its density asks (status `0x9D`), its light is boosted up to 3× |
 | **Drop detector** | – | the level's short average below 55 % of its long average for 3 s arms it (for 30 s). When the short average comes back above 110 % (and above 20), the brain makes a **fresh look** (an escape: two jumps), then rests 10 s. |
-| **Silence** | 89 `[2]`, energy, director | see [Audio-Analysis](Audio-Analysis#silence) |
+| **Silence** | 89 `[2]`, energy, director | see [Audio-Analysis](Audio-Analysis.md#silence) |
 
 ## Reduced-flash mode in the brain
 
@@ -583,7 +554,7 @@ Besides forcing `R_SAFE[0]` at take-over, the brain applies its own limits when 
 * mirror repeats are off.
 
 The FPGA does the rest (palette limits, blend limits, the flash governor). See
-[Photosensitivity](Photosensitivity).
+[Photosensitivity](Photosensitivity.md).
 
 ---
 
@@ -625,7 +596,7 @@ The same source builds both images. With `NV_VIDEO=lcd` in the environment, `NV_
 * the beat lead grows by 3 hops (the LCD path shows each frame one frame later).
 
 Without it, the build is for HDMI (1920 × 1080 in 4 × 4 cells). Flash the image that matches the
-bitstream. See [Building](Building) and [Programming](Programming).
+bitstream. See [Building](Building.md) and [Programming](Programming.md).
 
 **Memory note:** the beat tracker's state and the CA search's padded grid live in the BL616's
 otherwise unused Wi-Fi RAM (`.wifi_ram` sections). There is no heap: everything is static.

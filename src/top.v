@@ -1,5 +1,5 @@
 // Tang Nano 20K (GW2AR-LV18QN88C8/I7): generative video on the HDMI connector (mode set by build.tcl).
-// Parameters are live-controlled over a UART from the BL616 (115200 8N1; wiki: Register-Map).
+// Parameters are live-controlled over a UART from the BL616 (115200 8N1 at start-up, then 2 Mbaud; wiki: Register-Map).
 // HDMI_MODE 1 = HDMI signalling with AVI InfoFrame (the only setting build.tcl writes), 0 = plain DVI (untested).
 `include "build_config.vh"
 `default_nettype none      // undeclared signals are errors, not silent 1-bit wires

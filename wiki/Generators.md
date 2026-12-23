@@ -1,7 +1,7 @@
 # Generators
 
 A generator is anything that puts new structure into the picture. Every frame the feedback loop
-(see [Feedback-and-Colour](Feedback-and-Colour)) carries the old picture forward. A generator
+(see [Feedback-and-Colour](Feedback-and-Colour.md)) carries the old picture forward. A generator
 supplies something new for it to carry. The picture is a mix of two kinds of source:
 
 | Source | Module | How it enters the picture |
@@ -12,14 +12,14 @@ supplies something new for it to carry. The picture is a mix of two kinds of sou
 | Picture layer | `feedback.v` → `noise_field.v` | **indirect**: the previous composite fed back into the field |
 
 The geometry engine, the smoothing and the output glitch only rearrange or filter what these
-sources made. They are display stages, described on [Geometry-Engine](Geometry-Engine) and
-[Feedback-and-Colour](Feedback-and-Colour).
+sources made. They are display stages, described on [Geometry-Engine](Geometry-Engine.md) and
+[Feedback-and-Colour](Feedback-and-Colour.md).
 
 In short: **the CA draws, the feedback remembers, the attractor adds light, and the noise field
 and picture layer decide where things differ.**
 
-Register numbers below are decimal; the full map is on [Register-Map](Register-Map). In the
-release, most continuous values are written every frame by the [Brain](Brain). The brain adds
+Register numbers below are decimal; the full map is on [Register-Map](Register-Map.md). In the
+release, most continuous values are written every frame by the [Brain](Brain.md). The brain adds
 its modulation (audio, Lorenz, LFOs, oscillators) to a base value before writing, so the value
 the FPGA sees is already modulated.
 
@@ -102,7 +102,7 @@ automaton's own output redraws the territories of its two rules.
 | 2 | [4:0] | states *N* (2..16) |
 | 3 | [5:0] | threshold *T* (1..48); generations: lowest birth count |
 | 4 | [7:0] | frame divider: one generation every *div* + 1 frames |
-| 4 | [8] | generation crossfade (see [Feedback-and-Colour](Feedback-and-Colour#generation-crossfade)) |
+| 4 | [8] | generation crossfade (see [Feedback-and-Colour](Feedback-and-Colour.md#generation-crossfade)) |
 | 5 | [15:0] | noise: injection probability / 65536 per cell per generation |
 | 58 | [1:0], [3:2] | radius (0 = 1), shape |
 | 86 | [6], [5:0] | family (0 cyclic, 1 generations); highest birth count *b_hi* |
@@ -127,7 +127,7 @@ With too little activity it adds noise, then lowers the threshold, then reseeds.
 backs off in the reverse order. Inside the band it relaxes slowly, so it keeps probing the edge
 instead of locking in. The brain also guards against cyclic rules that would lock-step (its own
 minimum threshold for the chosen neighbourhood and state count), and it discovers and curates new
-rules. See [Brain](Brain).
+rules. See [Brain](Brain.md).
 
 ## Strange attractor (`attractor.v`)
 
@@ -227,7 +227,7 @@ calming.
 
 **Coupling**: the brain moves *a*..*d* every frame along the Lorenz
 attractor's x, y, z and an LFO (depth from register 85 `[2:0]`), so the figure morphs continuously
-between curves, veils, dust and points. Drift changes the family and density. See [Brain](Brain).
+between curves, veils, dust and points. Drift changes the family and density. See [Brain](Brain.md).
 
 ## Noise field (`noise_field.v`)
 

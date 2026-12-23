@@ -1,9 +1,10 @@
 # Register Map
 
 Everything the FPGA does is steered by **96 control registers** of 16 bits. Its state is reported
-in **35 read-only status words**. The [Brain](Brain) reads and writes them over a UART. So can a
-computer on the board's USB serial port, as long as the brain is not running (see
-[Programming](Programming)).
+in **35 read-only status words**. The [Brain](Brain.md) reads and writes them over a UART. While the
+brain is not running, the same link is reachable from a computer through the board's USB serial
+port; the development tools `tools/gp_load.py`, `tools/host_gp.py` and `tools/host_drift.py` use it
+(see [Programming](Programming.md)).
 
 This page is reference material: the link protocol, every control register, every status word.
 Sources: `src/ctrl_regs.v` (protocol), `src/top.v` (register numbers, masks, defaults),
@@ -69,10 +70,10 @@ Every command is **4 bytes**:
 * **Default** is the power-on value as a read returns it: the hardware defaults in `top.v`,
   overridden by the baked power-on look in `defaults_look.vh`. The logic sees only the bits that
   exist (see the last point below). The brain randomises most
-  look registers at take-over (see [Brain](Brain#boot-and-take-over)), so the defaults mainly
+  look registers at take-over (see [Brain](Brain.md#boot-and-take-over)), so the defaults mainly
   matter for the first seconds and as a starting point.
 * **Mod. target** marks registers whose first field the brain rewrites every frame as
-  `base + modulation` (see [Brain](Brain#modulation)). The board then holds the modulated value;
+  `base + modulation` (see [Brain](Brain.md#modulation)). The board then holds the modulated value;
   the base lives in the brain.
 * **Director** marks fields the FPGA ignores in this release. Only the brain's geometry director
   reads them, as inputs that select and shape geometry programs.
@@ -103,9 +104,11 @@ Every command is **4 bytes**:
 
 ### Activity governor (runs in the brain)
 
+Registers 6..9 are **Brain only: no flip-flops in the FPGA; reads return the last value written.**
+
 | # | Name | Bits | Meaning | Default |
 |---|---|---|---|---|
-| 6 | `R_GOV` | `[0]` enable | keep activity inside [lo, hi]. The brain clears this on the board at take-over and runs the governor itself. | `0x0001` |
+| 6 | `R_GOV` | `[0]` enable | the brain keeps activity inside [lo, hi] | `0x0001` |
 | 7 | `R_GOV_LO` | `[9:0]` | minimum activity, × 128 cells | 28 |
 | 8 | `R_GOV_HI` | `[9:0]` | maximum activity, × 128 cells (1013 = no limit) | 1013 |
 | 9 | `R_GOV_RATE` | `[7:0]` | how fast the noise level ramps | 16 |
@@ -114,7 +117,7 @@ Every command is **4 bytes**:
 
 | # | Name | Bits | Meaning | Default |
 |---|---|---|---|---|
-| 10 | `R_SDRAM` | `[2:0]` manual read capture, `[3]` run memory test, `[4]` sweep capture settings, `[5]` auto calibration | `[5]` set: the read capture is calibrated at power-up, and writing the register re-runs calibration. `[3]`/`[4]` are unused in the release. | `0x0025` |
+| 10 | `R_SDRAM` | `[2:0]` manual read capture, `[3]` run memory test, `[4]` sweep capture settings, `[5]` auto calibration | `[5]` set: the read capture is calibrated at power-up, and writing the register re-runs calibration (see [Video-Pipeline](Video-Pipeline.md#read-capture-calibration-sdram_calv)). `[2:0]` is used when `[5]` is off or nothing passed. `[3]`/`[4]` act only in a `memtest` build (`build.tcl memtest`, development only); status 0x88..0x90 then hold the test's error and pass counts. | `0x0025` |
 
 ### Feedback
 
@@ -157,18 +160,21 @@ Every command is **4 bytes**:
 
 ### Modulation sources (brain) and display fields
 
+Registers 24..26 and 77 are **Brain only: no flip-flops in the FPGA; reads return the last value
+written.**
+
 | # | Name | Bits | Meaning | Default |
 |---|---|---|---|---|
-| 24 | `R_LOR` | `[3:0]` Lorenz speed, `[11:4]` dr_axis, `[13:12]` dr_depth | Lorenz steps per frame (Brain). Director: mirror / horizon / drum axis × height / 256; depth / radius / tile count. | `0x0001` |
-| 25 | `R_LFO1` | `[15:0]` | LFO1 phase step per frame, /65536 turn (Brain) | 138 |
-| 26 | `R_LFO2` | `[15:0]` | LFO2 phase step per frame (Brain) | 236 |
-| 77 | `R_OSC` | `[3:0]` speed, `[7:4]` spread, `[11:8]` coupling, `[12]` beat kick, `[14:13]` turb_gust | **Brain only (no flip-flops in the FPGA).** Coupled oscillators (sources 29..31): period ~60 s (0) .. ~4 s (15). Gust level 0..3. | `0x0664` |
+| 24 | `R_LOR` | `[3:0]` Lorenz speed, `[11:4]` dr_axis, `[13:12]` dr_depth | Lorenz steps per frame. Director: mirror / horizon / drum axis × height / 256; depth / radius / tile count. | `0x0001` |
+| 25 | `R_LFO1` | `[15:0]` | LFO1 phase step per frame, /65536 turn | 138 |
+| 26 | `R_LFO2` | `[15:0]` | LFO2 phase step per frame | 236 |
+| 77 | `R_OSC` | `[3:0]` speed, `[7:4]` spread, `[11:8]` coupling, `[12]` beat kick, `[14:13]` turb_gust | Coupled oscillators (sources 29..31): period ~60 s (0) .. ~4 s (15). Gust level 0..3. | `0x0664` |
 
 ### Modulation routes (brain)
 
-Each route is `[4:0]` source (0..31), `[15:8]` depth (signed). See [Brain](Brain#modulation) for
-the source list. These registers have no flip-flops in the FPGA: only the brain uses them. At take-over
-it writes 0 to them on the board, keeps the real routes in its own shadow and applies them itself.
+Each route is `[4:0]` source (0..31), `[15:8]` depth (signed). See [Brain](Brain.md#modulation) for
+the source list. These registers are **Brain only: no flip-flops in the FPGA; reads return the last
+value written.** The brain applies the routes itself and writes the modulated values.
 
 | # | Target | Default (source, depth) |
 |---|---|---|
@@ -219,7 +225,7 @@ Source 0 means "none", so a depth with source 0 does nothing until a drift jump 
 | 65 | `R_ATTR` | `[7:0]` light, `[15:8]` density | strange attractor: light per point (0 off; n gives 48 + n/2), points per frame / 256. The brain boosts the light when fewer points are drawn than asked. | `0xC800` |
 | 79 | `R_ATTR_AB` | `[7:0]` a, `[15:8]` b (signed) | map parameters (meaning depends on the family; de Jong: x' = sin(a y) - cos(b x), y' = sin(c x) - cos(d y)). The board holds base + motion. | `0xB34D` (a 77, b -77) |
 | 80 | `R_ATTR_CD` | `[7:0]` c, `[15:8]` d (signed) | | `0xD633` (c 51, d -42) |
-| 85 | `R_ATTR_M` | `[2:0]` motion depth, `[3]` portrait short window, `[4]` mandala | a..d ride Lorenz x/y/z and LFO1 by depth/8 (applied by the brain; the brain writes `[2:0]` = 0 to the board); portrait window (set by the brain); dot mandalas instead of the map family | `0x0003` |
+| 85 | `R_ATTR_M` | `[2:0]` motion depth, `[3]` portrait short window, `[4]` mandala | a..d ride Lorenz x/y/z and LFO1 by depth/8 (applied by the brain: `[2:0]` has no flip-flops in the FPGA); portrait window (set by the brain); dot mandalas instead of the map family | `0x0003` |
 | 89 | `R_FORM` | `[1:0]` family, `[2]` portrait, `[3]` portrait manual, `[5:4]` mirror, `[7:6]` portrait low-pass, `[15:8]` mirror axis | map family: 0 de Jong, 1 Clifford, 2 IFS, 3 IFS + sine fold. Music phase portrait instead of the map; manual: delay 2\|a\| + 1 samples, gain \|b\|/16 (else from the music); low-pass off / ~500 / ~250 / ~120 Hz. `[5:4]`, `[15:8]` Director: mirror off / left onto right / right onto left; axis in 2-cell steps. | `0x7800` (axis 120) |
 
 ### Mirror shape (director)
@@ -228,7 +234,7 @@ Source 0 means "none", so a depth with source 0 does nothing until a drift jump 
 |---|---|---|---|---|
 | 78 | `R_MIRROR3` | `[3:0]` phase amp, `[6:4]` period, `[8:7]` shape, `[12:9]` scroll, `[15:13]` base | Director: mirror fold phase wave down the screen (amplitude in 1/8 strips, period 2^(n+5) lines, sine .. square, scroll speed, base phase) | `0x0000` |
 | 90 | `R_MIRROR` | `[5:0]` strip, `[8:6]` tilt, `[9]` tilt direction, `[12:10]` wave, `[15:13]` wave frequency | Director: repeats (panels n × 16 px; off in reduced flash), axis tilt n/16, axis wave up to n × 16 px at (n + 1)/4 cycles per screen | `0x0000` |
-| 91 | `R_MIRROR4` | `[4:0]` shift (signed), `[6:5]` tint kind, `[9:7]` tint amount | Director: source shift in 16 px. The tint fields are drifted but read by neither the FPGA nor the director in this release. | `0x0000` |
+| 91 | `R_MIRROR4` | `[4:0]` shift (signed), `[6:5]` tint kind, `[9:7]` tint amount | Director: source shift in 16 px. `[9:5]` tint: reserved, no effect in this release (drift still moves these bits). | `0x0000` |
 
 
 ### Glitch
@@ -243,13 +249,15 @@ Source 0 means "none", so a depth with source 0 does nothing until a drift jump 
 
 ### Audio, drift, safety
 
+Registers 57 and 61 are **Brain only: no flip-flops in the FPGA; reads return the last value
+written.**
+
 | # | Name | Bits | Meaning | Default |
 |---|---|---|---|---|
-| 57 | `R_AUDIO` | `[0]` AGC, `[7:4]` fixed gain, `[9:8]` beat sensitivity, `[15:10]` noise gate | Brain: automatic gain; fixed gain shift when AGC is off; beat threshold 0 (×1.5) .. 3 (×2.25); gate n × 64 of 32768 (16 ≈ -30 dBFS). See [Audio-Analysis](Audio-Analysis). | `0x4101` |
-| 61 | `R_DRIFT` | `[0]` on, `[5:1]` groups, `[6]` auto, `[7]` music, `[10:8]` speed, `[11]` glitch group, `[15:12]` jumps | Brain: drift speed (a step every 2^(7 - n) frames), music (jump on section changes, faster when loud), a jump every n × 64 frames. The brain forces all groups on, and clears `[0]` and `[6]` on the board at take-over. | `0x5DFE` |
-| 68 | `R_SAFE` | `[0]` safe_mode, `[1]` safe_auto, `[3:2]` safe_chroma, `[5:4]` safe_pull | **reduced-flash mode**; automatic reduced flash from power-up until a host first writes this register, and after 10 s without a host (both ignored while the full-flash jumper is fitted); extra colour strength at the same brightness (0 off, +1/4, +1/2, +1×); how far colours are pulled toward the mean brightness (0 3/4, 1 11/16, 2 5/8, 3 1/2; 3/4 while calming). The brain sets `[0]` as soon as the link is up, and again every second, unless the jumper is fitted. See [Photosensitivity](Photosensitivity). | `0x0002` |
+| 57 | `R_AUDIO` | `[0]` AGC, `[7:4]` fixed gain, `[9:8]` beat sensitivity, `[15:10]` noise gate | Automatic gain; fixed gain shift when AGC is off; beat threshold 0 (×1.5) .. 3 (×2.25); gate n × 64 of 32768 (16 ≈ -30 dBFS). See [Audio-Analysis](Audio-Analysis.md). | `0x4101` |
+| 61 | `R_DRIFT` | `[0]` on, `[5:1]` groups, `[6]` unused, `[7]` music, `[10:8]` speed, `[11]` glitch group, `[15:12]` jumps | Drift on; speed (a step every 2^(7 - n) frames), music (jump on section changes, faster when loud), a jump every n × 64 frames. The brain starts with drift on and always treats all groups as on. | `0x5DFE` |
+| 68 | `R_SAFE` | `[0]` safe_mode, `[1]` safe_auto, `[3:2]` safe_chroma, `[5:4]` safe_pull | **reduced-flash mode**; automatic reduced flash from power-up until something on the control link first writes this register, and after 10 s with no traffic on the link (both ignored while the full-flash jumper is fitted); extra colour strength at the same brightness (0 off, +1/4, +1/2, +1×); how far colours are pulled toward the mean brightness (0 3/4, 1 11/16, 2 5/8, 3 1/2; 3/4 while calming). The brain sets `[0]` as soon as the link is up, and again every second, unless the jumper is fitted. See [Photosensitivity](Photosensitivity.md). | `0x0002` |
 
-<a name="geometry-engine-port"></a>
 ### Geometry-engine port (63, 81, 82)
 
 These three registers are the brain's write port into the geometry engine's memories
@@ -273,7 +281,7 @@ Engine address space:
 | 1059 | control: `[0]` run, `[1]` rows on |
 
 Stop the engine (write 0 to 1059) before loading a program. See
-[Geometry-Engine](Geometry-Engine) for the instruction set.
+[Geometry-Engine](Geometry-Engine.md) for the instruction set.
 
 ---
 
@@ -284,16 +292,13 @@ reads return 0. Do not put new registers here.
 
 | Address | Use |
 |---|---|
-| 0x60..0x6F | reserved (command codes of the planned control panel, not yet implemented) |
+| 0x60..0x6F | reserved for the planned control panel (pins provisional) |
 | **0x70** | **audio mailbox**: `[7:0]` level, `[15:8]` beat. The brain writes it every frame. The FPGA lights **LED5** from bit 15 and reports the bytes in status `0x92 [7:0]` and `0x94 [7:0]`; `0x94 [8]` reads 1 while the level is non-zero. |
-| 0x71..0x7F | reserved (mailbox of the planned control panel, not yet implemented). The brain still writes 0x71 and 0x72 for it; nothing in this release reads them. |
+| 0x71..0x7F | reserved for the planned control panel (pins provisional) |
 
 ---
 
 ## Status words (read-only, 0x80..0xA2)
-
-Drift, modulation, the governor and the music analysis run in the brain, not the FPGA. Status
-fields that would report them have no source in the FPGA: they read **0** and are marked *(0)*.
 
 | Addr | Bits | Content |
 |---|---|---|
@@ -301,31 +306,32 @@ fields that would report them have no source in the FPGA: they read **0** and ar
 | 0x81 | `[15:0]` | automaton generation counter |
 | 0x82 | `[15:0]` | activity: cells changed in the last generation, bits 15..0 |
 | 0x83 | `[0]` activity bit 16; `[15:1]` | SDRAM accesses last frame / 128 |
-| 0x84 | `[15:0]` | activity-governor level *(0)* |
-| 0x85 | `[2:0]` governor threshold offset *(0)*; `[8:3]` compositor rows skipped last frame (saturates at 63); `[14:9]` automaton jobs lost last frame; **`[15]` full-flash jumper fitted** | |
-| 0x86, 0x87 | `[15:0]` each | modulation sources (attractor motion inputs) *(0)* |
-| 0x88..0x8F | | unused in the release (read 0) |
-| 0x90 | `[15:0]` | unused in the release (read 0) |
-| 0x91 | `[0]` SDRAM initialised; `[7:1]` tempo ramp *(0)*; `[15:8]` tempo wave *(0)* | |
-| 0x92 | `[7:0]` level (from mailbox 0x70); `[15:8]` bass *(0)* | |
-| 0x93 | `[7:0]` mid *(0)*; `[15:8]` treble *(0)* | |
+| 0x84 | `[15:0]` | reserved, reads 0 |
+| 0x85 | `[2:0]` reserved, reads 0; `[8:3]` compositor rows skipped last frame (saturates at 63); `[14:9]` automaton jobs lost last frame; **`[15]` full-flash jumper fitted** | |
+| 0x86, 0x87 | `[15:0]` each | reserved, read 0 |
+| 0x88..0x8F | | memory test error bits (`memtest` builds only); otherwise read 0 |
+| 0x90 | `[15:0]` | memory test passes (`memtest` builds only); otherwise reads 0 |
+| 0x91 | `[0]` SDRAM initialised; `[15:1]` reserved, reads 0 | |
+| 0x92 | `[7:0]` level (from mailbox 0x70); `[15:8]` reserved, reads 0 | |
+| 0x93 | `[15:0]` | reserved, reads 0 |
 | 0x94 | `[7:0]` beat (from mailbox 0x70); `[8]` audio present (level ≠ 0); `[15:9]` display-fetch misses last frame (saturates at 127) | |
-| 0x95 | `[7:0]` contrast; `[15:8]` roughness | of the **composite picture**. Contrast = mean \|luma - mean luma\|; roughness = 128 × (mean neighbour difference at 1 cell) / (at 4 cells), capped 255. The curator's inputs. |
+| 0x95 | `[7:0]` contrast; `[15:8]` roughness | of the **composite picture**. Contrast = mean \|luma - mean luma\|; roughness = 128 × (mean neighbour difference at 1 cell) / (at 4 cells), capped 255. Inputs to the brain's [curator](Brain.md#the-curator). |
 | 0x96 | `[7:0]` contrast; `[15:8]` roughness | the same for the **automaton's own picture** (the structure governor compares the two) |
-| 0x97 | `[7:0]` structure-governor level; `[8]` FPGA drift on *(0)*; `[15:9]` clocks an SDRAM client waited last frame / 16384 (saturates) | |
-| 0x98 | `[7:0]` feedback brightness (mean luma of the last frame); `[8]` reduced-flash mode active; `[15:9]` block structure *(0, measurement removed)* | |
-| 0x99 | `[11:0]` beat period, frames × 16 *(0)*; `[15:12]` tempo lock *(0)* | |
-| 0x9A | `[7:0]` novelty *(0)*; `[15:8]` music energy *(0)* | |
+| 0x97 | `[7:0]` structure-governor level; `[8]` reserved, reads 0; `[15:9]` clocks an SDRAM client waited last frame / 16384 (saturates) | |
+| 0x98 | `[7:0]` feedback brightness (mean luma of the last frame); `[8]` reduced-flash mode active; `[15:9]` reserved (reads 0) | |
+| 0x99 | `[15:0]` | reserved, reads 0 |
+| 0x9A | `[15:0]` | reserved, reads 0 |
 | 0x9B | `[7:0]` flash governor `calm` (rises while ≥ 2 tiles flash faster than ~1.9 per second; the top 2 bits brake the picture); `[15:8]` tiles flashing faster than the limit last frame | |
-| 0x9C | `[7:0]` SDRAM calibration: passing settings (one bit each); `[11:8]` music section count *(0)*; `[14:12]` chosen capture setting; `[15]` calibration succeeded | |
+| 0x9C | `[7:0]` SDRAM calibration: passing settings (one bit each); `[11:8]` reserved, reads 0; `[14:12]` chosen capture setting; `[15]` calibration succeeded | |
 | 0x9D | `[15:0]` | attractor points drawn last frame |
 | 0x9E | `[15]` geometry engine present; `[14:0]` instructions the engine ran in its last event | |
 | 0x9F | HDMI: compositor overruns since power-up. LCD: `[7:0]` overruns, `[11:8]` LCD lines not stored last frame, `[15:12]` LCD lines short last frame | |
-| 0xA0, 0xA1 | | external-control queue head / data (for the planned control panel, not yet implemented; reading 0xA1 pops an entry) |
-| 0xA2 | `[3:0]` SDRAM clock phase; `[7:4]` the last display-fetch cut's line / 128; `[11:8]` first passing phase; `[15:12]` length of the passing window | |
+| 0xA0, 0xA1 | | control-panel queue head / data (for the planned control panel; read 0 in this release; reading 0xA1 pops an entry) |
+| 0xA2 | `[3:0]` SDRAM clock phase; `[7:4]` the last display-fetch cut's line / 128; `[11:8]` first passing phase, counted from the start of the sweep (0 = −4 sixteenths); `[15:12]` length of the passing window | |
 
 
 ### What the brain reads every frame
 
 `0x80`, `0x81`, `0x82`, `0x83`, `0x92`, `0x93`, `0x94`, `0x95`, `0x97`, `0x98`, `0x99`, `0xA0`,
-`0x9D`, plus `0x85` and `0x9E` at start-up. See [Brain](Brain#the-frame-loop-brain_frame).
+`0x9D`, plus `0x85` and `0x9E` at start-up. See [Brain](Brain.md#the-frame-loop-brain_frame).
+The list still includes `0x93` and `0x99`, which always read 0 in this release.

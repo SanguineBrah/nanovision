@@ -4,8 +4,8 @@ A PCM1808 ADC feeds the FPGA, the FPGA streams the samples to the BL616 brain, a
 them into a few dozen numbers that steer the picture.
 
 This page follows the signal from the ADC pins to the registers it ends up moving. See
-[Hardware](Hardware) for wiring the ADC module, [Brain](Brain) for what the brain does with the
-features, and [Register-Map](Register-Map) for the registers named here.
+[Hardware](Hardware.md) for wiring the ADC module, [Brain](Brain.md) for what the brain does with the
+features, and [Register-Map](Register-Map.md) for the registers named here.
 
 ```
 PCM1808 ──I2S──▶ i2s_rx.v ──▶ audio_tap.v ──FIFO──▶ 'S' command ──UART 2 Mbaud──▶ BL616
@@ -33,7 +33,7 @@ share one time base:
 | LRCK | clk / 1536 | **48.34 kHz** (fs) | frame clock; low = left |
 
 The LCD build runs on the same 74.25 MHz clock, so the rates are identical there (only the ADC's
-header pins move; see [Hardware](Hardware)).
+header pins move; see [Hardware](Hardware.md)).
 
 All three clocks are registered outputs (glitch-free) and are re-phased every LR frame so they
 can never drift apart. DOUT goes through a 3-flip-flop synchroniser and is sampled three clocks
@@ -52,15 +52,15 @@ All musical analysis happens in the brain; the FPGA only forwards samples.
    16-bit signed**. The average is a weak anti-alias filter (a null at 24 kHz). Everything the
    brain measures lives below about 10 kHz, so little is lost; content above 12 kHz is gone.
 3. **FIFO:** 2048 samples deep (about 85 ms). The control link drains it with the `'S'` command
-   (see [Register-Map](Register-Map#the-link-protocol)). When the FIFO is full, new samples are
+   (see [Register-Map](Register-Map.md#the-link-protocol)). When the FIFO is full, new samples are
    dropped and counted in an 8-bit wrapping counter that every `'S'` reply reports.
 
 The same 24 kHz mono samples also go straight to the attractor generator, where the *music phase
-portrait* draws points (s[t], s[t - d]) from them (see [Generators](Generators)).
+portrait* draws points (s[t], s[t - d]) from them (see [Generators](Generators.md)).
 
-The status words that report audio features show what the brain writes back (see
-[Feeding the results back](#feeding-the-results-back-to-the-fpga)); the music-analysis status
-fields with no FPGA source read zero.
+The FPGA computes no audio features itself. Status `0x92 [7:0]` and `0x94 [7:0]` echo what the brain writes
+to mailbox `0x70` (see [Feeding the results back](#feeding-the-results-back-to-the-fpga)); the other audio
+status fields read 0.
 
 ## 3. Getting the samples to the brain
 
@@ -72,7 +72,7 @@ overflows and the drop counter shows it.
 
 At start-up the brain probes for the stream (a zero-length `'S'`) up to ten times, 50 ms apart, and
 then every 5 s while none is found. While audio is not flowing, it uses the beat LED as a
-diagnostic (see [Brain](Brain#recovery-and-diagnostics)).
+diagnostic (see [Brain](Brain.md#recovery-and-diagnostics)).
 
 ## 4. Levels, bands and the simple beat (`audio.c`)
 
@@ -213,7 +213,7 @@ are **switched off** (`no_tempo`), since the beat tracker above does that job. W
   frames (4 s). It marks drops, breakdowns and new sections. A 4-bit counter of section changes is
   what drift watches.
 * **Energy:** loudness averaged over ~2 s (1/64 per frame). Source 19. (This is a modulation
-  source, not the brain's calm..intense *energy axis*; see [Brain](Brain#energy-chapters).)
+  source, not the brain's calm..intense *energy axis*; see [Brain](Brain.md#energy-chapters).)
 
 ## 8. Bars, downbeats and phrases (`metre.c`)
 
@@ -245,7 +245,7 @@ second where `present` was set:
 * density dn = (mid + treble) / level,
 * noisiness nz (spectral source 22).
 
-A fixed linear model (fitted against labelled music) gives a score of 0..400. A fast average (1/32
+A fixed linear model (coefficients in `tone.c`) gives a score of 0..400. A fast average (1/32
 per second) and a slow one (1/1024 per second, ~17 min) of the score give the target offset
 `(96 × (fast - neutral) + 96 × (fast - slow)) / 64`, clamped to ±80. The output **`tone.off`**
 moves toward the target **one step per second**. It is added to the brain's energy axis.
@@ -271,12 +271,14 @@ The brain's 30 Hz frame is timed by the BL616's own timer. It is not locked to t
 
 Every audio feature reaches the picture in one or more of three ways:
 
-* **Modulation sources:** drift wires a feature into one of 19 targets through a route register
-  (`target = base + source × depth / 128`; see [Brain](Brain#modulation)). Which feature goes where
-  changes as drift jumps.
+* **Modulation sources:** a route register wires a source into one of 19 targets
+  (`target = base + source × depth / 128`; see [Brain](Brain.md#modulation)). Of the audio-derived sources, drift's
+  jumps pick the spectral sources (21..28), novelty (18), slow loudness (19) and the beat ramp and wave (16, 17). They never
+  pick the level, band or beat-byte sources (9..13), which act only through the power-up route defaults (noise
+  ← bass, feedback drift x ← treble) until a jump replaces them.
 * **Fixed couplings** in the brain's code.
 * **Geometry-engine parameters** (P8..P13) that the programs read (see
-  [Geometry-Engine](Geometry-Engine)).
+  [Geometry-Engine](Geometry-Engine.md)).
 
 | Feature | Source # | Fixed couplings |
 |---|---|---|
@@ -286,7 +288,7 @@ Every audio feature reaches the picture in one or more of three ways:
 | treble | 12 | geometry P12 low byte; tone.c |
 | simple beat byte | 13 | coupled-oscillator "kick" (`R_OSC[12]`); beat LED |
 | roughness, contrast | 14, 15 | (picture metrics, not audio) |
-| beat ramp, beat wave | 16, 17 | drift forces the **feedback-motion routes** (zoom, rotation, drift x/y, centre x/y) onto these two whenever it would pick a level envelope, so motion follows the beat phase instead of pumping with loudness |
+| beat ramp, beat wave | 16, 17 | when a jump would give a **feedback-motion route** (zoom, rotation, drift x/y, centre x/y) a level-like envelope (sources 20, 25..27), drift puts one of these two there instead, so motion follows the beat phase instead of pumping with loudness |
 | novelty | 18 | (source only) |
 | section change | – | drift jump (with `R_DRIFT[7]`); re-anchors phrases |
 | energy (slow loudness) | 19 | (source only) |
@@ -323,4 +325,4 @@ The FPGA never sees most of these numbers. What it does get:
   bit on **LED5** and reports the pair in status `0x92` (low byte) and `0x94` (low byte), so a
   status reader sees the brain's audio.
 * **Modulated registers:** every audio-driven change ends up as an ordinary register write (see
-  [Register-Map](Register-Map)).
+  [Register-Map](Register-Map.md)).

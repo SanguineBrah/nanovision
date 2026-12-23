@@ -5,6 +5,7 @@ after every event compared.
     .venv\\Scripts\\python tools\\test_gp.py [--programs 30] [--events 12] [--seed 1]
 """
 import argparse
+import shutil
 import os
 import random
 import subprocess
@@ -149,12 +150,14 @@ def main():
     fb = open(os.path.join(ROOT, "src", "feedback.v")).read()          # (turb_sin lives in feedback.v)
     i0 = fb.index("module turb_sin"); i1 = fb.index("endmodule", i0) + len("endmodule")
     open(os.path.join(ROOT, "sim", "_turb_sin.v"), "w").write(fb[i0:i1] + chr(10))
-    IV = os.path.join(os.path.dirname(ROOT), "nanovision", ".tools", "iv", "mingw64", "bin")
-    r = subprocess.run([os.path.join(IV, "iverilog.exe"), "-g2012", "-o", "sim/tb_gp.vvp", "sim/tb_gp.v", "src/gp.v", "sim/_turb_sin.v"],
+    IV = os.path.join(ROOT, ".tools", "iv", "mingw64", "bin")             # the bundled Icarus, else the PATH
+    if not os.path.isdir(IV):
+        IV = os.path.dirname(shutil.which("iverilog") or "iverilog")
+    r = subprocess.run([os.path.join(IV, "iverilog"), "-g2012", "-o", "sim/tb_gp.vvp", "sim/tb_gp.v", "src/gp.v", "sim/_turb_sin.v"],
                        cwd=ROOT, capture_output=True, text=True, env=env)
     if r.returncode:
         sys.exit(r.stdout + r.stderr)
-    subprocess.run([os.path.join(IV, "vvp.exe"), "-n", "sim/tb_gp.vvp"], cwd=ROOT, capture_output=True, text=True, env=env)
+    subprocess.run([os.path.join(IV, "vvp"), "-n", "sim/tb_gp.vvp"], cwd=ROOT, capture_output=True, text=True, env=env)
     got = [list(map(int, ln.split()[1:])) for ln in open(os.path.join(ROOT, "sim", "gp_out.txt")) if ln.startswith("D")]
     names = ["icount"] + [f"r{i}" for i in range(16)] + [f"m{i}" for i in range(32)] + [f"out{i}" for i in OUT_IDX]
     bad = 0

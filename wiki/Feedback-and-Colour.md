@@ -7,7 +7,7 @@ the hardware part of reduced-flash mode.
 
 For each effect the page gives what it looks like, how it works, its registers (decimal number,
 `[bits]`), whether it is **in the loop** (it compounds frame after frame) or **display only**, and
-what it is coupled to. The exact stage order is on [Architecture](Architecture#order-of-stages).
+what it is coupled to. The exact stage order is on [Architecture](Architecture.md#order-of-stages).
 
 > **In the loop vs display only.** The compositor writes its result back to SDRAM and reads it
 > again next frame through the transform. An effect applied before that write-back is applied
@@ -18,7 +18,7 @@ what it is coupled to. The exact stage order is on [Architecture](Architecture#o
 
 ## Modulation and the brain
 
-In the release, the [Brain](Brain) writes most continuous registers every frame. For 19 of them
+In the release, the [Brain](Brain.md) writes most continuous registers every frame. For 19 of them
 (the **modulation targets**) it adds a modulation to a base value: base + source × depth / 128,
 where the source is one of 31 signals or none (Lorenz x/y/z, two LFOs, CA activity, the activity and
 structure governors' levels, feedback brightness, audio level/bass/mid/treble/beat, roughness, contrast, beat ramp and wave, novelty, energy,
@@ -80,13 +80,13 @@ ceiling rushing past. Because the perspective is applied to the fed-back picture
 effect is a flow toward the vanishing line, not a static textured floor.
 
 **How**: each row's read is scaled about the centre by σ(r) = 1/D with
-D = 1 + p·(r − horizon)·2³/65536 (1080p and LCD). This needs one serial division per row. The
+D = 1 + p·(r − horizon)·2³/65536 (the shift is picked from the grid height: 3 on both builds). This needs one serial division per row. The
 tilt p and the horizon glide one step per frame toward their register values. σ is capped, and
 rows past the cap become a flat band.
 
 | Reg | Field | Meaning |
 |---|---|---|
-| 11 | [8] | on (off: the tilt glides back to 0, at which point the transform is bit-exact the plain one) |
+| 11 | [8] | on (off: the tilt glides back to 0, at which point the transform is bit-exact with the plain one) |
 | 11 | [10:9] | cap: σ ≤ 1.25, 1.5, 2, 3 |
 | 11 | [11] | fog: depth of field by distance (σ) instead of its own source |
 | 12 | [15:8] signed | tilt p (> 0 floor, < 0 ceiling) |
@@ -151,7 +151,7 @@ address bends and slips only, off while calming.
 ## Deposits
 
 Attractor light is added to the feedback pixel here, before decay. See
-[Generators](Generators#how-deposits-combine).
+[Generators](Generators.md#how-deposits-combine).
 
 ## Decay, mix and the local field
 
@@ -231,8 +231,7 @@ The palette colour c of the cell's CA state and the decayed, shifted feedback pi
 | 4 difference | \|c − f\| | edges and inverted ghosts |
 | 5 key | f where the CA state is 0, else c | the automaton over a feedback background |
 
-Modes 6 and 7 behave as 5. The products are computed unsigned: a signed version synthesised
-differently from simulation and made the mix non-contracting on the board.
+Modes 6 and 7 behave as 5.
 
 **Local blend** (register 95): where a mask value is at or above a threshold, the cell uses a
 second blend mode. Harsh modes (add, xor) can then appear in patches instead of over the whole
@@ -375,7 +374,7 @@ Mirrors, kaleidoscopes, lenses, drums, tiles, floors, light sweeps and vignettes
 on the geometry engine, which sits between the compositor and the smoothing. It can replace a row of
 the line buffer with a fetch along any line through the stored frame, choose the cell column shown
 at each pixel, and multiply each pixel's brightness. **Display only.** See
-[Geometry-Engine](Geometry-Engine) and [Effects](Effects).
+[Geometry-Engine](Geometry-Engine.md) and [Effects](Effects.md).
 
 The mirror settings (registers 78, 89 `[5:4]` and `[15:8]`, 90, 91) are not read by the FPGA
 hardware. They are the brain's settings for its mirror programs on the geometry engine.
@@ -443,7 +442,7 @@ cannot see this stage, so these rules are its only limits.
 ## Drift
 
 Drift keeps the system from settling: it walks the base values of the settings, and the brain then
-modulates them. It runs on the [Brain](Brain). Its table is generated from `tools/drift_table.py`.
+modulates them. It runs on the [Brain](Brain.md). Its table is generated from `tools/drift_table.py`.
 
 - **Walkers**: four walkers each pick one of ~137 continuous settings from the enabled groups,
   choose a random target inside that setting's allowed range, glide there one step per period, and
@@ -451,7 +450,7 @@ modulates them. It runs on the [Brain](Brain). Its table is generated from `tool
 - **Groups**: colour (palette), feedback (mix, decay, transform, turbulence, filter, erosion, local
   blend, depth of field, Mode 7, mirror and camera settings), texture (noise field weights, CA
   noise, picture weight, attractor, Truchet), motion (modulation depths, LFO and Lorenz speeds,
-  oscillators, mirror geometry, Truchet geometry), rule (rule B) and glitch (amounts and XOR
+  oscillators, mirror geometry, Truchet geometry), rule (rule B, activity floor) and glitch (amounts and XOR
   patterns).
 - **Jumps**: at intervals (and, with music, on section changes, timed to a downbeat or phrase
   start when the brain hears a stable bar), a discrete setting changes at once: a curated CA rule,
@@ -459,23 +458,23 @@ modulates them. It runs on the [Brain](Brain). Its table is generated from `tool
   layer's channel, or a modulation source.
 - Loud music doubles the walking speed.
 
-The brain adds more on top (curation, rule discovery, energy chapters). See [Brain](Brain).
+The brain adds more on top (curation, rule discovery, energy chapters). See [Brain](Brain.md).
 
 ## Reduced-flash mode
 
 Reduced-flash mode **reduces** the risk of photosensitive reactions. It does not make the output
-safe. Read [Photosensitivity](Photosensitivity) first.
+safe. Read [Photosensitivity](Photosensitivity.md) first.
 
 | Reg | Field | Meaning |
 |---|---|---|
 | 68 | [0] | on |
-| 68 | [1] | automatic: on from power-up until a host first writes register 68, and whenever nothing has arrived on the control link for 10 s; unless the full-flash jumper is fitted |
+| 68 | [1] | automatic: on from power-up until something on the control link first writes register 68, and whenever nothing has arrived on the control link for 10 s; unless the full-flash jumper is fitted |
 | 68 | [3:2] | chroma boost (above) |
 | 68 | [5:4] | brightness pull: how far each palette colour moves toward the mean brightness (0 3/4, 1 11/16, 2 5/8, 3 1/2; always 3/4 while calming) |
 
 The **full-flash jumper** (FPGA pin 85, J6 pin 4, to GND; sampled every frame, 8 frames alike to
 change; status 0x85 bit 15) turns off the automatic default. The standalone brain reads it once at
-start-up and sets bit 0 unless the jumper is fitted. See [Hardware](Hardware).
+start-up and sets bit 0 unless the jumper is fitted. See [Hardware](Hardware.md).
 
 ### Hardware limits while on
 
@@ -493,7 +492,7 @@ start-up and sets bit 0 unless the jumper is fitted. See [Hardware](Hardware).
 | Output glitch | amount ≤ 24; no colour kind; layouts held 16 frames |
 | Attractor light | ≤ 96 |
 | Picture weight | ≤ 128 |
-| Geometry engine | receives the flag and applies its own limits (see [Geometry-Engine](Geometry-Engine)) |
+| Geometry engine | receives the flag and applies its own limits (see [Geometry-Engine](Geometry-Engine.md)) |
 
 ### Flash governor
 
@@ -527,4 +526,4 @@ Status 0x9B holds calm `[7:0]` and the number of tiles at risk `[15:8]`.
 
 The governor measures the composite, before the geometry engine, smoothing and the output glitch.
 The display stages are limited by their own reduced-flash rules (above and on
-[Geometry-Engine](Geometry-Engine)), not by the governor's measurement.
+[Geometry-Engine](Geometry-Engine.md)), not by the governor's measurement.
