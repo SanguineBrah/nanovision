@@ -137,7 +137,7 @@ ENTRIES = [
     (0, 1, 0, 11, 9, 2, 1, 0, 2),                # 125: m7_cap (x3: by hand only)
     (0, 1, 0, 11, 11, 1, 1, 0, 1),               # 126: m7_fog
     (0, 1, 0, 24, 12, 2, 1, 0, 3),               # 127: dr_depth
-    (1, 1, 0, 11, 12, 1, 1, -1, 1),              # 128: m7_out (display Mode 7, on ~1/3; shares the tilt / horizon)
+    (0, 1, 0, 11, 12, 1, 1, 0, 0),               # 128: R_FB [12], unused (held at 0; kept so the indices after it stay put)
     (1, 1, 0, 64, 3, 1, 1, -1, 1),               # 129: dr_corridor (~1/3 of floors)
     (1, 1, 0, 64, 4, 2, 1, -2, 3),               # 130: dr_ripple (on ~1/2)
     (0, 1, 0, 64, 6, 2, 1, 0, 3),                # 131: dr_ripple_len
