@@ -561,7 +561,7 @@ edges are a little dimmer.
 
 ### lifts
 
-![lifts: bands of the picture shifted up and down](images/shots/lifts.jpg)
+![lifts: a mandala cut into horizontal bands, each scrolled up or down by its own amount](images/shots/lifts.jpg)
 
 **Look:** the vertical counterpart of reels. Horizontal bands, each a window onto the picture scrolling up or
 down, alternating, like lifts passing in a row of shafts.
