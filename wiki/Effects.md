@@ -71,7 +71,7 @@ stored frame, so nothing they do carries into the next frame.
 
 ### Cellular automaton
 
-![Cyclic automaton spirals under an attractor, folded by the mirror](images/shots/ca-mirror.jpg)
+![Cyclic automaton spirals and diamonds, nothing else on](images/shots/ca-cyclic.jpg)
 
 ![A generations rule: gliders and sparks on a flat background](images/shots/ca-generations.jpg)
 
@@ -112,6 +112,8 @@ rotates and breathes, and the feedback turns its dots into trails.
 **In the loop.** It is one of the attractor's families. Details: [Generators](Generators.md#families).
 
 ### Music phase portrait
+
+![Music phase portrait: loops and rings traced by the sound](images/shots/portrait.jpg)
 
 **Look:** the sound drawn as a figure: each point is the audio signal plotted against itself a moment earlier. A
 steady tone draws a closed loop, chords draw braids, noise draws a cloud, and silence draws nothing.
@@ -154,7 +156,7 @@ result every frame: a 2° rotation becomes a spiral, a slight blur becomes smoke
 
 ### Feedback transform
 
-![Zoom plus rotation: the picture pulled into a vortex](images/shots/feedback.jpg)
+![Zoom plus rotation: the picture pulled into a spiral vortex](images/shots/feedback.jpg)
 
 **Look:** the whole picture zooming into or out of a point, spinning and sliding. A steady zoom gives a tunnel; zoom
 plus rotation gives a spiral vortex.
@@ -236,8 +238,6 @@ Reduced flash: small steps that stop at full brightness instead of wrapping; pau
 
 ### Blend modes
 
-![Difference blend: edges and inverted ghosts](images/shots/blend-difference.jpg)
-
 ![XOR blend: hard digital patterns](images/shots/blend-xor.jpg)
 
 ![Local blend: a second mode eating into the picture in patches](images/shots/local-blend.jpg)
@@ -268,7 +268,7 @@ Reduced flash: slower pattern flips, gentler fade, no beat pulse. Details:
 
 ### Write-back filter
 
-![Thermal erosion: plateaus with soft edges](images/shots/erosion.jpg)
+![Band-pass filter (with mild turbulence): stripes growing out of the picture](images/shots/band-pass.jpg)
 
 **Look:** one of three textures, applied to the stored frame (what the next frame is built from):
 
@@ -428,8 +428,6 @@ every column program.
 
 ### pulse (music-only)
 
-![pulse with the mirror](images/shots/pulse-mirror-2.jpg)
-
 **Look:** the picture thumps with the music. On each confident beat and each clear kick it squashes vertically
 (more of the picture on screen) and stretches sideways about the centre, then relaxes. Motion only, never
 brightness.
@@ -442,7 +440,7 @@ scaled by the amount. Rows are scaled by `1 + q` about the middle row (line-prec
 
 ### concertina
 
-![concertina with the mirror](images/shots/concertina-mirror.jpg)
+![concertina: bands of rows bunched up and spread out like bellows](images/shots/concertina.jpg)
 
 **Look:** the row spacing ripples. Bands of the picture bunch up and spread out like bellows (never folding
 over), lit by how bunched they are.
@@ -471,6 +469,8 @@ Tension (P10) widens it by up to 1/8.
 per appearance), P10, P13.
 
 ### drops (calm-only)
+
+![drops: raindrops on the glass, each a small lens flipping the picture behind it](images/shots/drops.jpg)
 
 **Look:** raindrops on a window. Up to 12 drops appear on the glass (4 .. 45 px, mostly small). Still drops grow.
 A drop past its breakaway size (28 .. 44 px, varying like wetter and drier patches) slides with stick-slip: it
@@ -510,7 +510,7 @@ light 150 or 200 (the dark-water field), P14 cross-ripple speed +/-900 (the side
 
 ### wobble
 
-![wobble with the mirror](images/shots/wobble-mirror.jpg)
+![wobble: the picture bent into waves](images/shots/wobble.jpg)
 
 **Look:** a wave travels down the screen. Each line slides sideways and stretches with it, each row bobs up and
 down, the picture is shaded by the wave's slope, and the beat swells it.
@@ -541,7 +541,7 @@ stand still and fold back.
 
 ### parallax
 
-![parallax with wavy columns](images/shots/parallax-wavy.jpg)
+![parallax: bands from far (top, zoomed out) to near (bottom)](images/shots/parallax.jpg)
 
 **Look:** a layered landscape gliding past. The screen is cut into K bands, far (top) to near (bottom). Band `i`
 shows the picture zoomed out by `K / (i + 1)` and scrolling at `(i + 1) / K` of the speed, dimmer with distance.
@@ -762,7 +762,7 @@ and bends across the line. The beat swells it.
 
 ### sway
 
-![sway](images/shots/sway.jpg)
+![sway: lines shifted sideways on slow waves, like a hanging cloth](images/shots/sway.jpg)
 
 **Look:** each line shifts sideways on two slow waves down the screen, like a hanging cloth in a draught. The bass
 stirs it.
@@ -791,7 +791,7 @@ directions, a touch brighter, with a 6 px rim catching the light. The bass swell
 
 ### vdrum
 
-![vdrum: the picture wrapped round vertical drums (here with parallax)](images/shots/parallax-vdrum.jpg)
+![vdrum: the picture wrapped round a vertical drum](images/shots/vdrum.jpg)
 
 **Look:** the picture wrapped round a vertical drum: drum turned on its side, with the same rules (size latched,
 rolling with travel, rolling to a new axis, spinning only when parked).

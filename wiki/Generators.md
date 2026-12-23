@@ -25,7 +25,7 @@ the FPGA sees is already modulated.
 
 ## Cellular automaton (`cyclic_ca.v`)
 
-![Cyclic automaton spirals under an attractor, folded by the mirror](images/shots/ca-mirror.jpg)
+![Cyclic automaton spirals and diamonds, nothing else on](images/shots/ca-cyclic.jpg)
 
 ### Grid and storage
 
