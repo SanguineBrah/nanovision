@@ -264,7 +264,7 @@ feedback alone, faded (or black with feedback off).
 | 23 | [1:0] | style: 0 off, 1 quarter arcs, 2 diagonals, 3 arcs inverted (the lines cut out) |
 | 23 | [3:2] | tile: 4 << n cells (n = 3 as 2) |
 | 23 | [5:4] | line width (1..4 eighths of the tile) |
-| 23 | [7:6] | which bit of the source picks the pattern |
+| 23 | [7:6] | which bit of the source picks the pattern (CA state bit n; brightness or field bit 4 + n) |
 | 23 | [8] | 0 hashed per tile, 1 checkerboard |
 | 23 | [10:9] | off-line fade per frame: ×1, ×7/8, ×3/4, ×1/2 |
 | 23 | [12:11] | pattern source: 0 CA state, 1 the feedback picture's brightness, 2 the noise field |
@@ -273,7 +273,7 @@ With source 1 the lines' own glow decides the next tiles, a loop through the fee
 rotation.
 
 **In the loop.** Couplings: the brain widens the lines for a few frames on each locked beat (not in
-reduced-flash mode). Reduced flash: the pattern comes only from source bits 2 or 3 (slower flips),
+reduced-flash mode). Reduced flash: the bit select [7:6] is limited to 2 or 3 (higher bits, slower flips),
 and the fade is at most ×3/4.
 
 ## Write-back filter
@@ -303,8 +303,9 @@ T = 0 is plain blur.
 
 **Depth of field**: each cell gets a blur level 0..3 from the distance between its depth value
 and a focus value. The depth comes from the noise field, the picture, the CA or field XOR picture
-(or, with Mode 7 fog, the perspective distance). Out-of-focus cells are blurred at least 16, 32
-or 64 and lose sharpening.
+(or, with Mode 7 fog, the perspective distance). Out-of-focus cells get a blur strength k1 of at
+least 16, 32 or 64 (levels 1, 2, 3); sharpening is halved at level 1 and dropped at levels 2 and 3.
+Depth of field does not act while erosion is on.
 
 | Reg | Field | Meaning |
 |---|---|---|
@@ -486,7 +487,7 @@ start-up and sets bit 0 unless the jumper is fitted. See [Hardware](Hardware.md)
 | Colour shift | ≤ 2, saturating instead of wrapping |
 | Turbulence | ≤ 2 cells per frame |
 | Mode 7 | σ between 1/2 and 1.5 |
-| Truchet | pattern from source bits 2/3 only; fade ≤ ×3/4 |
+| Truchet | bit select [7:6] limited to 2 or 3; fade ≤ ×3/4 |
 | Memory glitch | amount ≤ 48; address bends and slips only |
 | Output glitch | amount ≤ 24; no colour kind; layouts held 16 frames |
 | Attractor light | ≤ 96 |

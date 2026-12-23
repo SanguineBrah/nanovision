@@ -59,8 +59,8 @@ The same 24 kHz mono samples also go straight to the attractor generator, where 
 portrait* draws points (s[t], s[t - d]) from them (see [Generators](Generators.md)).
 
 The FPGA computes no audio features itself. Status `0x92 [7:0]` and `0x94 [7:0]` echo what the brain writes
-to mailbox `0x70` (see [Feeding the results back](#feeding-the-results-back-to-the-fpga)); the other audio
-status fields read 0.
+to mailbox `0x70` (see [Feeding the results back](#feeding-the-results-back-to-the-fpga)), and `0x94 [8]` is set
+while that level byte is non-zero; the other audio status fields read 0.
 
 ## 3. Getting the samples to the brain
 
@@ -275,8 +275,8 @@ Every audio feature reaches the picture in one or more of three ways:
 * **Modulation sources:** a route register wires a source into one of 19 targets
   (`target = base + source × depth / 128`; see [Brain](Brain.md#modulation)). Of the audio-derived sources, drift's
   jumps pick the spectral sources (21..28), novelty (18), slow loudness (19) and the beat ramp and wave (16, 17). They never
-  pick the level, band or beat-byte sources (9..13), which act only through the power-up route defaults (noise
-  ← bass, feedback drift x ← treble) until a jump replaces them.
+  pick the level, band or beat-byte sources (9..13), which act only through the power-up route defaults: feedback drift x ← treble until a
+  jump replaces it, and noise ← bass, whose route jumps never change.
 * **Fixed couplings** in the brain's code.
 * **Geometry-engine parameters** (P8..P13) that the programs read (see
   [Geometry-Engine](Geometry-Engine.md)).

@@ -96,7 +96,7 @@ when it starts.
 | 0 | PLL locked |
 | 1 | heartbeat: toggles every 30 frames |
 | 2 | HDMI hot-plug detect (LCD build: always on) |
-| 3 | a register command arrived from the brain |
+| 3 | a register write arrived from the brain |
 | 4 | cellular automaton running |
 | 5 | music beat |
 

@@ -151,7 +151,7 @@ Each frame runs these steps in order:
    * `0x95` picture contrast/roughness,
    * `0x97` structure-governor level,
    * `0x98` feedback brightness,
-   * `0x99` tempo,
+   * `0x99` (reserved: reads 0 in this release),
    * `0xA0` external-control queue,
    * `0x9D` attractor points drawn.
 2. **Audio:** take up to 2048 samples, run `audio.c`, `spectral.c` and the beat tracker. The audio
@@ -169,7 +169,7 @@ Each frame runs these steps in order:
    * `metre.c` (downbeats, phrases).
 6. **External control and mailbox.** The external-control queue is reserved for a planned control panel
    that is not implemented yet. While
-   audio is flowing, the brain writes the mailbox (`0x70`: level and beat byte, `0x71`: tempo,
+   audio is flowing, the brain writes the mailbox (`0x70`: level and beat byte, `0x71`: status `0x99`, which reads 0,
    `0x72`: its own state); the FPGA lights LED5 from the beat byte.
 7. **Background searches:** 256 attractor-map iterations, 2 automaton generations.
 8. **Drift, curator, novelty, energy.**
@@ -248,7 +248,7 @@ Jumps are discrete changes. There are eight kinds, each belonging to a group:
 | 2 | feedback | feedback blend mode: mix, max, difference or key (`R_FB[3:1]`); feedback on 7 times in 8 |
 | 3 | colour | one palette channel frequency (`R_PFREQ`) |
 | 4 | texture | noise-field control (52): local-mix source or one switch toggled |
-| 5 | motion | one route's **source**: from the base list (none, Lorenz x/y/z, LFO1/2, activity, brightness, roughness, contrast, beat ramp/wave, novelty, slow loudness, structure governor); spectral sources 21..28 half the time when the audio stream is present; coupled oscillators 29..31 a quarter of the rest. The base list has no level, band or beat-byte source (9..13); those act only through the power-up route defaults (route 37 noise ← bass, route 42 feedback drift x ← treble) until a jump replaces them. **A jump never gives a feedback-motion route (40..45) a level envelope:** sources 20 and 25..27 are replaced there by beat ramp or wave. |
+| 5 | motion | one route's **source**: from the base list (none, Lorenz x/y/z, LFO1/2, activity, brightness, roughness, contrast, beat ramp/wave, novelty, slow loudness, structure governor); spectral sources 21..28 half the time when the audio stream is present; coupled oscillators 29..31 a quarter of the rest. The base list has no level, band or beat-byte source (9..13); those act only through the power-up route defaults: route 42 (feedback drift x ← treble) until a jump replaces it, and route 37 (noise ← bass), which jumps never change (they pick only routes 32..36, 40..45, 66, 67, 75 and 76). **A jump never gives a feedback-motion route (40..45) a level envelope:** sources 20 and 25..27 are replaced there by beat ramp or wave. |
 | 6 | glitch | colour crush / pixel size / rotation (84) or address/data crush (71) |
 | 7 | texture | picture-layer channel or inversion (64) |
 

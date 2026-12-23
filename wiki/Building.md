@@ -95,8 +95,8 @@ build with any host C compiler: see the firmware README's *Unit tests on a PC*.
 ## Tests
 
 The simulations need [Icarus Verilog](https://steveicarus.github.io/iverilog/) (tested with 13.0; the scripts look
-in `.tools/iv/mingw64/bin`, then the `PATH`), Gowin's primitive models (the scripts take `$env:GOWIN_SIMLIB`, else
-Gowin EDA's default install folder) and, for the checks written in Python, `numpy`. Set up a virtual environment
+in `.tools/iv/mingw64/bin`, then the `PATH`), Gowin's primitive models (the scripts take the path to `prim_sim.v` from `$env:GOWIN_SIMLIB`, else
+look in Gowin EDA's default install folder) and, for the checks written in Python, `numpy`. Set up a virtual environment
 in the repository root once:
 
     python -m venv .venv
@@ -105,8 +105,8 @@ in the repository root once:
 The scripts use `.venv\Scripts\python.exe` if it exists, else `python` on the `PATH`. The scripts are PowerShell.
 Most take seconds to a few minutes; the program checker takes about 1.5 minutes for a full check and remembers
 the pairs that passed, so later runs only check what changed. The whole-design simulations take 20 minutes or
-more each. `run_sim.ps1` reads `src/build_config.vh`, which `build.tcl` writes, so run `gw_sh build.tcl` (or
-`gw_sh build.tcl synonly`) once before it.
+more each. `run_sim.ps1` checks the HDMI build and reads `src/build_config.vh`, which `build.tcl` writes, so run
+`gw_sh build.tcl` (or `gw_sh build.tcl synonly`), without `lcd`, once before it.
 
 | Command | What it checks |
 |---|---|
@@ -120,6 +120,6 @@ more each. `run_sim.ps1` reads `src/build_config.vh`, which `build.tcl` writes, 
 | `.\sim\run_panel_test.ps1` | the (planned) panel port |
 | `python tools/test_gp.py`, `python tools/test_geng.py` | the geometry processor and engine RTL against `gp_asm.py`'s model |
 | `python tools/check_gp_progs.py` (and with `NV_VIDEO=lcd`) | every allowed program pair (above) |
-| `.\sim\run_sim.ps1`, `.\sim\run_lcd_sim.ps1` | the whole design: one frame from `top.v` to the HDMI / LCD pins, decoded and checked (`run_sim.ps1` uses the mode `build.tcl` last configured; `run_lcd_sim.ps1` always the LCD) |
+| `.\sim\run_sim.ps1`, `.\sim\run_lcd_sim.ps1` | the whole design: one frame from `top.v` to the HDMI / LCD pins, decoded and checked (`run_sim.ps1` needs the HDMI build to be the one `build.tcl` last configured; `run_lcd_sim.ps1` always checks the LCD) |
 
 Next: [Programming](Programming.md).

@@ -465,7 +465,7 @@ bass / treble.
 **Look:** the picture sways like a head nodding to the music: a sideways figure of eight every two beats (every
 four above about 140 BPM, half time), each beat landing at the low point of a loop.
 **How:** from the beat phase in P13, `x = s sin a`, `y = (s/2) sin 2a`, written as positions every line.
-Tension (P10) widens it by up to 1/8.
+Tension (P10) scales it by 7/8 .. 9/8 (wider in build-ups, narrower in breaks).
 **Parameters:** P0 size (fixed per appearance, 60 .. 100 px at 1080p, scaled to the mode), P1 direction (fixed
 per appearance), P10, P13.
 
@@ -562,7 +562,7 @@ edges are a little dimmer.
 
 ### lifts
 
-![lifts: a mandala cut into horizontal bands, each scrolled up or down by its own amount](images/shots/lifts.jpg)
+![lifts: a mandala cut into horizontal bands, alternate bands scrolled up and down](images/shots/lifts.jpg)
 
 **Look:** the vertical counterpart of reels. Horizontal bands, each a window onto the picture scrolling up or
 down, alternating, like lifts passing in a row of shafts.
@@ -790,8 +790,8 @@ directions, a touch brighter, with a 6 px rim catching the light. The bass swell
 - Across the line, the column list sets `u` and `du / m` inside the bar and reloads the plain mapping outside it.
 - Down the screen, its ROW handler runs after `rows_plain`'s and writes a fetch list so that the cells under the
   bar come from row `cy + (row - cy) / m`. It carries `.rows` so that this fetch runs.
-- The glass and rim light are lifts on the row program's light (`m13`), so the bar keeps a hazy floor's or
-  water's light. Under radial, which uses `m13` for its own state, it takes 256 instead (P20 = 0).
+- The glass and rim light are lifts on the row program's light (`m13`), which is 1 under `rows_plain`, its only
+  partner.
 - At amount 0 the magnification is 1, so there is no seam when it glides.
 
 **Parameters:** P16 bar centre (walked), P17 half width (fixed per appearance), P18 magnification (walked
@@ -814,7 +814,7 @@ rolling with travel, rolling to a new axis, spinning only when parked).
   edge, the list starts at `x = 0`.
 
 **Parameters (drift fields, in pixels):** P16 axis, P17 radius (depth field), P18 camera, P19 travel, P20 light
-hand-off (0 under radial).
+hand-off (director).
 
 ### vglass
 
@@ -828,7 +828,7 @@ pieces fitted to glass's table: `228 + 41 t^2` inside, then a steep rim to about
 camera holds, so the inverted picture streams through it at `(1 + m)/m` times the rod's speed. It keeps scratch
 values in the table at 192 and above.
 **Parameters:** P16 .. P19 as vdrum, P20 magnification (fixed per appearance, 128 .. 384 / 256), P21 light
-hand-off (0 under radial).
+hand-off (director).
 **Always at full strength** (calm [energy chapters](Brain.md#energy-chapters) do not turn it down): a partial amount would blend each line with the
 plain picture and fold the picture inside the rod.
 

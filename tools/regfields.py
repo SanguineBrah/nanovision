@@ -114,7 +114,7 @@ FIELDS = {
     "dr_music":     (64, 10, 2, 0, 3, "display reader: music camera (brain only) -- locked beats push the camera and nudge the mirror axis; level 0 off .. 3"),
     "dr_travel":    (64, 12, 4, -8, 7, "display reader drum: -2 .. 2 parked at the axis (gliding, the music camera bobs it); beyond, travelling down (+) / up (-) at 3 (|n| - 2) /8 rows a frame, wrapping off one edge onto the other"),
     "dr_depth":     (24, 12, 2, 0, 3, "display reader floor: depth K = 32, 64, 128, 256 rows (how far the plane recedes)"),
-    "m7_out":       (0x0B, 12, 1, 0, 1, "Mode 7 on the display (output only): each line squeezed toward the horizon by the same tilt / horizon / cap and tiled across -- lines converge to a vanishing line; not with the display mirror"),
+    "m7_out":       (0x0B, 12, 1, 0, 1, "unused (no effect)"),
     "attr_light":   (65, 0, 8, 0, 255, "strange attractor: light per point (0 = off; n gives 48 + n/2, no faint levels)"),
     "attr_density": (65, 8, 8, 0, 255, "strange attractor: points per frame / 256"),
     "attr_a":       (79, 0, 8, -128, 127, "attractor parameter a (its meaning depends on attr_family; de Jong: x' = sin(a y) - cos(b x), y' = sin(c x) - cos(d y))"),
