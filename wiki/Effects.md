@@ -73,6 +73,8 @@ stored frame, so nothing they do carries into the next frame.
 
 ![Cyclic automaton spirals under an attractor, folded by the mirror](images/shots/ca-mirror.jpg)
 
+![A generations rule: gliders and sparks on a flat background](images/shots/ca-generations.jpg)
+
 **Look:** the base texture of the picture. Cyclic rules grow spirals, travelling waves and mazes; generations rules
 make sparks, gliders and majority blobs. Each state has a palette colour, which is blended with the fed-back
 picture.
@@ -86,7 +88,7 @@ generation rate sets how fast it evolves; the [generation crossfade](#generation
 
 ### Strange attractor
 
-![A fern-like attractor, mirrored](images/shots/attractor-mirror.jpg)
+![A de Jong attractor: a veil of points over the automaton](images/shots/attractor-dejong.jpg)
 
 **Look:** clouds of glowing points: veils, curls and dust (de Jong), flowing ribbons (Clifford), dragons, spirals and
 dendrites (IFS), or folded, cushioned versions of those. The points are written as white light into the stored
@@ -123,6 +125,8 @@ switches the portrait off in silence.
 
 ### Noise field
 
+![The noise field made visible on its own (register nf_show)](images/shots/noise-field.jpg)
+
 **Look:** not shown directly. It is a slowly drifting landscape of soft blobs or ridges (four noise octaves plus
 white noise) that decides **where** things differ: regions where the automaton races or stalls, where trails last
 longer, where turbulence storms, where a second blend mode or rule B applies, what is in focus.
@@ -150,6 +154,8 @@ result every frame: a 2° rotation becomes a spiral, a slight blur becomes smoke
 
 ### Feedback transform
 
+![Zoom plus rotation: the picture pulled into a vortex](images/shots/feedback.jpg)
+
 **Look:** the whole picture zooming into or out of a point, spinning and sliding. A steady zoom gives a tunnel; zoom
 plus rotation gives a spiral vortex.
 
@@ -160,6 +166,8 @@ smoothly instead of freezing.
 Reduced flash: braked while calming. Details: [Feedback and Colour](Feedback-and-Colour.md#feedback-transform).
 
 ### Mode 7
+
+![Mode 7: the picture streaming toward a horizon](images/shots/mode7.jpg)
 
 Mode 7 is a perspective plane, named after the SNES graphics mode that drew racing-game floors this way.
 
@@ -174,6 +182,8 @@ Reduced flash: the stretch is capped; calming glides the tilt back to flat. Deta
 
 ### Turbulence
 
+![Turbulence smearing the automaton's diamonds like stirred paint](images/shots/turbulence.jpg)
+
 **Look:** the picture swirling and folding like stirred liquid or heat haze. With **meander** the lattice lines
 wander; with **storms** the turbulence appears only in some regions (picked by the noise field, the picture, the
 automaton, or a mix), giving patches of calm and gusty weather.
@@ -186,6 +196,8 @@ Reduced flash: at most 2 cells per frame, braked while calming. Details:
 
 ### Memory glitch
 
+![Memory glitch: bands of scrambled, repeated blocks](images/shots/memory-glitch.jpg)
+
 **Look:** "circuit-bent" video memory: bands read from the wrong place (blocky repeats, XOR-scrambled tiles, slipped
 rows) or with corrupted colour bits. The bent pixels are fed back, so the damage blends, decays and smears over the
 following frames instead of flickering.
@@ -197,6 +209,8 @@ Reduced flash: small amounts, address bends and slips only, off while calming. D
 [Feedback and Colour](Feedback-and-Colour.md#memory-glitch).
 
 ### Trails: decay and mix
+
+![Long trails under a steady zoom: an attractor drawn out into rays](images/shots/trails.jpg)
 
 **Look:** how long things linger. High decay leaves long, smoky trails; low decay leaves the automaton crisp. The mix
 sets how much of the old picture shows through the new palette colour. Both can vary across the picture (by the
@@ -211,6 +225,8 @@ Reduced flash: raised floors on both (more smoothing between frames). Details:
 
 ### Colour shift
 
+![Colour shift under a slow zoom: the rays change hue as they stream outward](images/shots/colour-shift.jpg)
+
 **Look:** colours cycling through the spectrum as they are fed back, so trails become rainbows.
 
 **Moved by:** drift.
@@ -219,6 +235,12 @@ Reduced flash: small steps that stop at full brightness instead of wrapping; pau
 [Feedback and Colour](Feedback-and-Colour.md#colour-shift).
 
 ### Blend modes
+
+![Difference blend: edges and inverted ghosts](images/shots/blend-difference.jpg)
+
+![XOR blend: hard digital patterns](images/shots/blend-xor.jpg)
+
+![Local blend: a second mode eating into the picture in patches](images/shots/local-blend.jpg)
 
 **Look:** how the automaton's colour and the fed-back picture combine: smooth trails (mix), glowing additive-looking
 trails (max), bright posterised wraps (add), hard digital patterns (xor), edges and inverted ghosts (difference), or
@@ -232,6 +254,8 @@ Reduced flash: mix and max only; mix everywhere while calming. Details:
 
 ### Truchet tiles
 
+![Truchet arcs woven over the picture](images/shots/truchet.jpg)
+
 **Look:** woven knots and rivers (quarter arcs) or mazes (diagonals) laid over the picture. The lines glow with the
 blended picture and the spaces between them show the fading feedback. When the picture's own brightness picks the
 tiles, the pattern feeds on itself through the feedback's motion.
@@ -243,6 +267,8 @@ Reduced flash: slower pattern flips, gentler fade, no beat pulse. Details:
 [Feedback and Colour](Feedback-and-Colour.md#truchet-tiles).
 
 ### Write-back filter
+
+![Thermal erosion: plateaus with soft edges](images/shots/erosion.jpg)
 
 **Look:** one of three textures, applied to the stored frame (what the next frame is built from):
 
@@ -535,6 +561,8 @@ edges are a little dimmer.
 
 ### lifts
 
+![lifts: bands of the picture shifted up and down](images/shots/lifts.jpg)
+
 **Look:** the vertical counterpart of reels. Horizontal bands, each a window onto the picture scrolling up or
 down, alternating, like lifts passing in a row of shafts.
 **How:** line-precise `V0` per band, one scroll wrapped at the mirrored period (2 x picture height). The beat
@@ -542,6 +570,8 @@ pushes it and tension scales it.
 **Parameters:** P0 bands (fixed per appearance, 2 .. 6), P1 speed (walked), P10, P13.
 
 ### drum
+
+![drum: the picture wrapped round a horizontal drum](images/shots/drum.jpg)
 
 **Look:** the picture wrapped round a horizontal drum, lit from the front.
 **How:**
@@ -560,6 +590,8 @@ pushes it and tension scales it.
 
 ### glass (full amount)
 
+![glass: the picture seen through a horizontal glass rod](images/shots/glass.jpg)
+
 **Look:** a horizontal glass rod. The picture behind it is seen through it, inverted and magnified in the middle,
 squeezed toward the rim. The rim catches the light (a Fresnel-like table rising to about 2x at the edge).
 **How:** the drum's geometry with a glass mapping and light table. Optics demand that the picture behind stays
@@ -569,6 +601,8 @@ turn the surface backwards.
 
 ### lens
 
+![lens: a magnifying band across the picture](images/shots/lens.jpg)
+
 **Look:** a horizontal glass bar drifting slowly up and down, magnifying the band behind it about a wandering
 centre, its edge catching the light. The bass swells it.
 **How:** inside the bar, `V0 = centre + (line - centre) / m` (line-precise rows), and columns `/ m` about the
@@ -577,6 +611,8 @@ centre column through `m14`/`m15` (pixel-precise). The glass is lit at 272 / 256
 P3 centre column, P4 bass swell (fixed per appearance). P12 bass.
 
 ### ball
+
+![ball: a glass ball rolling over the picture](images/shots/ball.jpg)
 
 **Look:** a glass ball rolling around the picture, seen from above. It moves like a pool ball bouncing off the
 walls: a confident downbeat strikes it, clear kicks push it, and friction brings it back to its base speed. Each
@@ -595,6 +631,8 @@ phase.
 
 ### tiles
 
+![tiles: mirrored repeats of the picture](images/shots/tiles.jpg)
+
 **Look:** the picture shrunk into a grid of n x n tiles, the camera moving it down. Plain copies form a video
 wall; mirrored copies flip neighbours, so every join is a mirror line with no seam, and the centre copy is
 upright.
@@ -604,6 +642,8 @@ upright.
 (camera-speed field).
 
 ### kaleido (full amount)
+
+![kaleido](images/shots/kaleido.jpg)
 
 **Look:** looking down a square (or rhombic) tube of mirrors: a kaleidoscope with many reflected copies at about
 1:1, darkened toward the tube's wall by a round vignette.
@@ -617,6 +657,8 @@ P5 vignette, P6 / P7 chamber position.
 **Why full amount:** a partial amount would stretch the tube to about 5x its height.
 
 ### radial (full amount)
+
+![radial kaleidoscope](images/shots/radial.jpg)
 
 **Look:** a mandala. A kaleidoscope with n-fold symmetry about a centre: 2n wedges, each the base wedge's picture
 rotated or reflected. The opening wedge is the picture itself (its own place, zoom 1, no turn); the walls only
@@ -634,6 +676,8 @@ P0 and P1 are held at 0 and 256 so the opening stays unaltered.
 
 ### prism (full amount)
 
+![prism kaleidoscope](images/shots/prism.jpg)
+
 **Look:** the classic three-mirror kaleidoscope. The plane is tiled by equilateral triangles, each reflecting the
 base triangle's picture.
 **How:**
@@ -650,6 +694,8 @@ base triangle's picture.
 (0 or 30 degrees), P4 / P5 centre, P6 / P7 the picture's point at the centre, P14 vignette.
 
 ### shuffle
+
+![shuffle: square tiles of the picture offset from each other](images/shots/shuffle.jpg)
 
 **Look:** the picture as an 8 x 6 grid of tiles. One at a time, a random tile row or column slides 1 or 2 places,
 wrapping round, like a 2-D Rubik's cube: an eased glide, then a pause. The permutation accumulates into a mosaic
@@ -670,6 +716,8 @@ hex work the same way.
 
 ### tri
 
+![tri: triangular tiles](images/shots/tri.jpg)
+
 **Look:** the shuffle on a triangle grid wrapped round a torus (4 periods across, 4 rows, 32 triangles). One at a
 time, a horizontal row slides by 1 or 2 periods, or every strip of one slant slides along itself by 1 or 2 lattice
 steps. Strips have straight edges, so triangles move whole, with no gaps or overlaps.
@@ -680,6 +728,8 @@ list and the horizontal ones are the line's light. The amount is scaled x1.6 and
 **Parameters:** P1 pause (walked), P2 frames per step (walked 10 .. 24), P3 tile-line light.
 
 ### hex
+
+![hex: hexagonal tiles](images/shots/hex.jpg)
 
 **Look:** the shuffle on a grid of flat-topped hexagons on a torus (6 columns of 3). One at a time, a column of
 hexes slides up or down by 1 or 2, or a diagonal chain slides by 1 or 2 steps. Each moving hex keeps its window
@@ -702,6 +752,8 @@ The identity partner for every row program.
 
 ### wavy
 
+![wavy: columns bent into waves](images/shots/wavy.jpg)
+
 **Look:** rippled glass or heat haze. Every line's pixel spacing swells and shrinks with a wave down the screen
 and bends across the line. The beat swells it.
 **How:** per line, `DU` and a second-order `DDU` from a travelling sine of the line, built into the row program's
@@ -720,6 +772,8 @@ stirs it.
 speeds. P22 bass response (fixed per appearance). P12 bass.
 
 ### vlens
+
+![vlens: a vertical magnifying band through a mandala](images/shots/vlens.jpg)
 
 **Look:** a vertical glass bar drifting slowly left and right, magnifying the strip behind it equally in both
 directions, a touch brighter, with a 6 px rim catching the light. The bass swells it.
@@ -755,6 +809,8 @@ hand-off (0 under radial).
 
 ### vglass (full amount)
 
+![vglass: a vertical glass rod](images/shots/vglass.jpg)
+
 **Look:** a vertical glass rod: vdrum's rod made of clear glass. The picture behind it is inverted and magnified
 through the middle and squeezed to the rim. The rod is a touch darker through the middle, brightening to a thin
 bright edge.
@@ -765,6 +821,8 @@ values in the table at 192 and above.
 **Parameters:** as vdrum, plus P20 magnification (fixed per appearance, 128 .. 384 / 256), P21 light hand-off.
 
 ### mirror
+
+![mirror: the left half folded onto the right](images/shots/mirror.jpg)
 
 **Look:** the left-right mirror. One side of the picture is reflected onto the other (side 1: left onto right;
 side 2: the reverse) about an axis that can tilt and wave. With a strip width S below the screen width, it becomes
@@ -804,6 +862,8 @@ while. With vdrum showing, for example, no member of the drum family can pair, a
 
 ### Smoothing
 
+![Close-up: smoothing off (left, crisp cells) and on (right, bilinear)](images/shots/smoothing.jpg)
+
 **Look:** soft bilinear interpolation between cells instead of visible 4 × 4 (or 2 × 2 on the LCD) blocks.
 
 **Moved by:** nothing; it is always on.
@@ -812,6 +872,8 @@ while. With vdrum showing, for example, no member of the drum family can pair, a
 [Feedback and Colour](Feedback-and-Colour.md#smoothing).
 
 ### Output glitch
+
+![Output glitch: thin streaks across the finished picture](images/shots/output-glitch.jpg)
 
 **Look:** sharp, pixel-exact tears on the finished picture: rows slipped sideways, rows repeated as streaks, colour
 bit-crush and XOR, horizontal pixel blocks. Bands start at random or where the picture has strong horizontal edges

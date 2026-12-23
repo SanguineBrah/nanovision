@@ -136,7 +136,7 @@ The attractor engine iterates a 2-D map or curve and plots up to `density` × 25
 the top byte of the stored feedback word at its cell. The SDRAM byte mask leaves the colour
 untouched.
 
-![A fern-like attractor, mirrored](images/shots/attractor-mirror.jpg)
+![A de Jong attractor: a veil of points over the automaton](images/shots/attractor-dejong.jpg)
 
 ### How deposits combine
 
