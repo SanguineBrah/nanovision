@@ -30,3 +30,4 @@ sim/eq/log_*.txt
 sim/eq/old_*.v
 sim/eq/*.vvp
 sim/lcd_cfg/
+sim/_turb_sin.v
