@@ -1,0 +1,107 @@
+; Rows: nod -- the picture moves like a head swaying to the music: a sideways figure of eight every two beats
+; (four above ~140 BPM: half time, people bob slower to fast music -- at 160 .. 200 BPM the vertical dips would
+; come ~3 a second and read as shimmer), from the beat clock's phase (P13, at the music's tempo), each beat landing at the low point of a loop -- down
+; into the left loop on one beat, the right on the next, crossing over between them. Twice as far across as up /
+; down; the music's tension (P10) widens it a little. Line- and pixel-precise, smooth; motion only. The engine's
+; offsets are positions (written as speeds, the same terms would trace a U, not an 8): x = s sin a,
+; y = s / 2 sin 2a.
+; P0 size (px to each side: 60 .. 100; ~32 px at the weakest, ~110 at the strongest; up / down half that)
+; P1 direction (0 / 1)   P10 / P13 music   P15 amount
+.rows
+.p 0 80
+.p 1 0
+.p 15 256
+.walk 0 60*W//1920 100*W//1920 0
+.walk 1 0 1 0
+frame:  LDI r14, 3
+        OUT FETCH, r14          ; (mirrored repeat)
+        LDI r14, 256
+        ST 13, r14              ; m13: the line's light (plain), for the column program
+        OUT S0, r14             ; the light plain (1, flat): set, not inherited -- the outputs keep the last
+        LDI r14, 0              ;  program's (a vignette or ramp from the program before would stay)
+        OUT DS, r14
+        OUT DDS, r14
+        LDI r14, 0
+        OUT CW, r14
+        OUT CH, r14             ; (the whole picture: no chamber)
+        OUT U0, r14
+        OUT DVC, r14
+        LDI r14, 1
+        SHL r14, r14, 16
+        OUT DUC, r14
+        ST 14, r14              ; (plain column spacing)
+        IN r1, P13
+        LDI r2, 255
+        AND r1, r1, r2
+        LD r9, 2
+        ST 2, r1                ; (m2: the phase last frame)
+        SUB r13, r1, r9         ; the phase's step this frame (the tempo) ...
+        LDI r12, 0
+        BGE r13, r12, nd1
+        ADDI r13, r13, 256      ; (across a wrap)
+nd1:    LD r14, 4
+        SHL r15, r13, 4
+        SUB r15, r15, r14
+        SAR r15, r15, 3
+        ADD r14, r14, r15
+        ST 4, r14               ; ... m4: smoothed (x 16)
+        SUB r11, r9, r1
+        LDI r12, 128
+        BGE r12, r11, onext     ; (a wrap drops more than half a beat; the clock's small pulls on a beat do not)
+        LD r9, 1
+        ADDI r9, r9, 256        ; m1: beats into the 8 (x 256)
+        LD r10, 3               ; m3: 0 two beats an 8, 1 four (fast music: half time)
+        LDI r12, 512
+        LDI r15, 0
+        BEQ r10, r15, nd2
+        LDI r12, 1024
+nd2:    BLT r9, r12, nd5
+        LDI r9, 0               ; a new 8: its length from the tempo (hysteresis: > 20 / < 18 steps a frame,
+        LDI r15, 320            ;  ~140 BPM)
+        BLT r15, r14, nd3
+        LDI r15, 288
+        BLT r14, r15, nd4
+        JMP nd5
+nd3:    LDI r10, 1
+        ST 3, r10
+        JMP nd5
+nd4:    LDI r10, 0
+        ST 3, r10
+nd5:    ST 1, r9
+onext:  LD r9, 1
+        ADD r1, r1, r9
+        LD r10, 3
+        LDI r15, 0
+        BEQ r10, r15, nd6
+        SHL r1, r1, 6           ; the phase over four beats (a turn) ...
+        JMP nd7
+nd6:    SHL r1, r1, 7           ; ... or two
+nd7:    ADDI r1, r1, 8192       ; (+ 1/8 turn: each beat at a loop's low point, where sin 2a = 1)
+        IN r3, P0
+        IN r4, P10
+        SHR r4, r4, 2
+        ADDI r4, r4, 224        ; (tension: x 0.875 .. 1.125)
+        MUL r3, r3, r4, 8
+        IN r4, P15
+        MUL r3, r3, r4, 8       ; the size x the amount (px to each side)
+        SHL r5, r1, 1
+        SIN r5, r5              ; sin 2a: down twice a cycle ...
+        MUL r5, r5, r3, 8+CL2   ; (half the size, in rows x 256)
+        LDI r6, 0
+        SUB r5, r6, r5          ; (a positive offset moves the picture up)
+        ST 0, r5                ; m0: up / down (rows x 256)
+        SIN r6, r1              ; ... sin a: across once (positions: the place traces a sideways 8)
+        MUL r6, r6, r3, 7       ; (px x 256)
+        IN r7, P1
+        LDI r8, 0
+        BEQ r7, r8, ocw
+        SUB r6, r8, r6          ; (the other way round)
+ocw:    ST 15, r6               ; m15: left / right (px x 256)
+        END
+row:    IN r1, Y
+        SHL r1, r1, 8-CL2
+        ADDI r1, r1, 128//CELL  ; the line (rows x 256)
+        LD r2, 0
+        ADD r1, r1, r2
+        OUT V0, r1
+        END

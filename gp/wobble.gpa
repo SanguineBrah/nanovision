@@ -1,0 +1,95 @@
+; Rows: wobble -- a wave travels down the screen: each line slides sideways and stretches with it (through the
+; column program, m14 / m15: pixel-precise and per line, smooth), each row bobs up and down; lit by the
+; wave's slope; the beat swells it.
+; P0 wavelength (phase a row)   P1 speed (a frame)   P2 sideways (px)   P3 bob (rows x 256)
+; P4 stretch (/ 32768)   P5 shading   P13 music   P15 amount
+.rows
+.p 0 400*1080//H
+.p 1 400
+.p 2 80*W//1920
+.p 3 600*4//CELL
+.p 4 3000
+.p 5 60
+.p 15 256
+.walk 0 150*1080//H 800*1080//H 2 ; (limited: dense waves lose the picture's coherence)
+.walk 1 -800 800 10
+.walk 2 0 160*W//1920 1
+.walk 3 0 1200*H//1080*4//CELL 5*4//CELL ; (rows x 256: the same on screen at 2 x 2)
+.walk 4 0 6000 20
+.walk 5 0 120 1
+frame:  LDI r14, 3
+        OUT FETCH, r14          ; (mirrored repeat: no seams where the edges meet)
+        LDI r14, 0
+        OUT CW, r14
+        OUT CH, r14             ; (the whole picture: no chamber)
+        LDI r14, 1
+        SHL r14, r14, 16
+        ST 14, r14              ; m14: the column scale handed to the column program (x 65536): 1
+        LDI r14, 0
+        ST 15, r14              ; m15: the column shift (px x 256): 0 -- set per line by programs that move columns
+        LD r1, 0
+        IN r2, P1
+        SHL r2, r2, 8
+        SAR r2, r2, 8
+        ADD r1, r1, r2
+        ST 0, r1                ; m0: the wave's phase
+        IN r3, P13
+        SHR r3, r3, 8
+        ADDI r3, r3, 256
+        ST 2, r3                ; m2: the beat's swell (x 256)
+        END
+row:    IN r9, Y
+        SHR r1, r9, CL2         ; (the line's own row: plain)
+        IN r2, P0
+        MUL r2, r9, r2, 2       ; (the line's phase, as in line:)
+        LD r3, 0
+        ADD r2, r2, r3          ; the row's phase
+        ADDI r5, r2, -16384         ; (a quarter turn back: the SIN gives -cos)
+        SIN r5, r5
+        LD r6, 2
+        IN r7, P3
+        MUL r10, r5, r7, 15
+        MUL r10, r10, r6, 8
+        SHL r7, r9, 8-CL2
+        ADDI r7, r7, 128//CELL
+        ADD r10, r10, r7        ; the line + bob (rows x 256)
+        LDI r11, 0
+        LDI r13, 0
+        LDI r12, 1
+        SHL r12, r12, 16
+.use rowout
+line:   IN r1, Y
+        IN r2, P0
+        MUL r2, r1, r2, 2       ; (a line is a quarter row)
+        LD r3, 0
+        ADD r2, r2, r3
+        SIN r4, r2
+        ADDI r8, r2, -16384         ; (a quarter turn back: the SIN gives -cos)
+        SIN r8, r8
+        LD r6, 2
+        IN r7, P2
+        SHL r7, r7, 8
+        MUL r13, r4, r7, 15
+        MUL r13, r13, r6, 8     ; sideways (px x 256)
+        IN r7, P4
+        MUL r12, r8, r7, 15
+        MUL r12, r12, r6, 8
+        LDI r9, 1
+        SHL r9, r9, 16
+        ADD r12, r12, r9        ; stretch (x 65536)
+        SUB r10, r9, r12
+        LDI r11, W//2
+        MUL r10, r10, r11, 8
+        ADD r13, r13, r10       ; (about the centre)
+        IN r11, P15             ; the columns, blended by the amount, to the column program
+        SUB r10, r12, r9
+        MUL r10, r10, r11, 8
+        ADD r10, r10, r9
+        ST 14, r10
+        MUL r10, r13, r11, 8
+        ST 15, r10
+        IN r6, P5
+        MUL r4, r4, r6, 15
+        LDI r5, 256
+        SUB r5, r5, r4          ; lit by the slope
+.use light

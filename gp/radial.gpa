@@ -1,0 +1,538 @@
+; Rows: radial -- a kaleidoscope as a tube of two mirrors: n-fold mandala symmetry
+; about a centre, 2n wedges, each the base wedge's picture rotated or reflected (kaleido is the square /
+; rhombic tube). The fetch list carries it: a line crosses each mirror at most once; there the wedge changes -- the
+; source point is continuous across a mirror (its reflection), so each entry is that point (dy x the mirror's rate,
+; per frame) and the new wedge's steps. All fixed while it shows (the picture moving through the mirrors is the
+; motion; no rotation at cell resolution); a round vignette about the centre; the amount blends every wedge toward
+; plain (0: the identity). The opening (wedge 0) is the picture as it is -- its own place, zoom 1, no turn (a turned /
+; zoomed opening from elsewhere would feed back into nested copies at random scales); the walls only
+; mirror it.
+; P0 the picture's turn (phase)   P1 zoom (x 256)   P2 mirrors (2 .. 6)   P3 the mirrors' turn (phase)
+; P4 / P5 the centre (/ 256 of the screen; also the picture's point under it)   P14 vignette   P15 amount   (P0, P1
+; held at 0, 256: the opening unaltered; P6, P7 unused)
+; m0 / m1 the source at the centre, blended (u cells x 256, v rows x 256)  m2 cx  m3 cy (px / lines)  m4 the
+; mirrors' count n  m5 2 n  m6 / m7 the lower / upper list's length  m8 the light's DS  m9 its DDS
+; Table: 0 .. 71 the wedges, 6 each {DU, DV (x 65536 a cell), b01, b11 (x 65536 a line), cu0, cv0 (x 256: at cell
+; 0's start, dy 0)}; 72 .. 113 the lower list, 114 .. 155 the upper, 7 each {cot (x 256), gu, gv (x 65536 a
+; line), the right wedge's u, v over CELL lines (x 256), the right and the left wedge (table indices)}; 156 .. 199 /
+; 200 .. 243 the bands' staged lists (by the band's parity): {its end, the left edge's wedge, then {header, U, V,
+; DU, DV, U, V (the band's first row)} each}; 244 .. 250 the pieces' mirrors (x 7, the mode's).
+; Row mode: the fetch once a grid row (lines 0, 1, 5, 9 .. -- 2 x 2 cells: every other line). A band is 4 lines,
+; one 4 x 4 row or two 2 x 2 ones: its list worked out once (at its last line), the first of two rows the same
+; cells, each U, V less the right wedge's step; the four lines before work out a piece each of its mirrors (4 x 4:
+; none, then a third each; 2 x 2: 1, 2, 1, 2), each fetch's line writes its row's out (the frame stages bands 0, 1).
+; m10 cx^2, m11 / m12 the wrap ranges, m13 the entries' header
+.rows
+.p 0 0
+.p 1 256
+.p 2 4
+.p 3 0
+.p 4 128
+.p 5 128
+.p 6 128
+.p 7 128
+.p 14 3
+.p 15 256
+.walk 2 2 6 0
+.walk 3 -32768 32767 0
+.walk 4 80 176 0
+.walk 5 80 176 0
+.walk 14 0 6 0
+frame:  LDI r14, 7
+        OUT FETCH, r14          ; (mirrored repeat both ways; row mode: the fetch once a grid row)
+        LDI r0, 0
+        OUT CW, r0
+        OUT CH, r0
+        LDI r14, 1
+        SHL r14, r14, 16
+        ST 14, r14              ; m14: the column scale handed on: 1
+        ST 15, r0               ; m15: the column shift: 0
+        IN r15, P15             ; a: the amount
+        IN r1, P2               ; n: 2 .. 6
+        LDI r2, 2
+        MAX r1, r1, r2
+        LDI r2, 6
+        MIN r1, r1, r2
+        ST 4, r1
+        SHL r2, r1, 1
+        ST 5, r2                ; 2 n
+        LDI r2, 32768
+        DIV r13, r2, r1, 0      ; w = pi / n (phase)
+        IN r1, P4
+        LDI r2, W
+        MUL r1, r1, r2, 8
+        ST 2, r1                ; cx (px)
+        IN r2, P5
+        LDI r3, H
+        MUL r2, r2, r3, 8
+        ST 3, r2                ; cy (lines)
+        LDI r3, 256             ; the source at the centre: (1 - a) plain + a the picture's point
+        SUB r3, r3, r15
+        SHL r4, r1, 8-CL2
+        MUL r4, r4, r3, 8
+        IN r5, P4               ; (the opening: the picture under the centre itself)
+        LDI r6, GW
+        MUL r5, r5, r6, 0
+        MUL r5, r5, r15, 8
+        ADD r4, r4, r5
+        ST 0, r4                ; (u, cells x 256)
+        SHL r4, r2, 8-CL2
+        MUL r4, r4, r3, 8
+        IN r5, P5
+        LDI r6, GH
+        MUL r5, r5, r6, 0
+        MUL r5, r5, r15, 8
+        ADD r4, r4, r5
+        ST 1, r4                ; (v, rows x 256)
+        IN r1, P1
+        LDI r2, (1<<23)//CELL   ; ((1 << 24) / 2 is past 24 bits signed: 2 x 2 cells turned the picture over)
+        DIV r12, r2, r1, 1      ; s = 1 / CELL zoom (x 65536: cells a px)
+        ; the wedges: even k -- the base turned by -k w (and the picture's turn); odd k -- reflected across the
+        ; mirror between them: B' = a B + (1 - a) I / CELL (x 65536 cells a px); a record {DU, DV, b01, b11, cu0, cv0}
+        LDI r11, 0              ; (k)
+        OUT TP, r0
+fwk:    LDI r1, 1
+        AND r1, r11, r1
+        IN r2, P0               ; (rho)
+        BNE r1, r0, fwodd
+        MUL r3, r13, r11, 0
+        SUB r2, r2, r3          ; beta = rho - k w
+        ADD r14, r2, r0
+        CALL psin
+        ADD r4, r14, r0         ; sin (x 32768)
+        LDI r9, 16384
+        ADD r14, r2, r9
+        CALL psin
+        ADD r3, r14, r0         ; cos
+        MUL r5, r3, r12, 15     ; B00 = s cos (sin / cos x 32768)
+        SUB r7, r0, r4
+        MUL r6, r7, r12, 15     ; B01 = -s sin
+        MUL r7, r4, r12, 15     ; B10 = s sin
+        ADD r8, r5, r0          ; B11 = s cos
+        JMP fwb
+fwodd:  ADDI r3, r11, 1         ; (k = 2 j + 1: across the mirror at a0 + (j + 1) w; alpha = 2 psi + rho)
+        SHR r3, r3, 1
+        MUL r3, r3, r13, 0
+        IN r4, P3
+        ADD r3, r3, r4
+        SHL r3, r3, 1
+        ADD r2, r2, r3
+        ADD r14, r2, r0
+        CALL psin
+        ADD r4, r14, r0
+        LDI r9, 16384
+        ADD r14, r2, r9
+        CALL psin
+        ADD r3, r14, r0
+        MUL r5, r3, r12, 15     ; B00 = s cos (sin / cos x 32768)
+        MUL r6, r4, r12, 15     ; B01 = s sin
+        ADD r7, r6, r0          ; B10 = s sin
+        SUB r8, r0, r5          ; B11 = -s cos
+fwb:    MUL r5, r5, r15, 8      ; (blend: a B + (1 - a) / CELL I)
+        MUL r6, r6, r15, 8
+        MUL r7, r7, r15, 8
+        MUL r8, r8, r15, 8
+        LDI r1, 256
+        SUB r1, r1, r15
+        SHL r1, r1, 8-CL2       ; ((1 - a) x 65536 / CELL, / 256)
+        ADD r5, r5, r1
+        ADD r8, r8, r1
+        SHL r1, r5, CL2
+        OUT TW, r1              ; DU = CELL B00
+        SHL r1, r7, CL2
+        OUT TW, r1              ; DV = CELL B10
+        OUT TW, r6              ; b01
+        OUT TW, r8              ; b11
+        LD r1, 2
+        SUB r1, r0, r1          ; (-cx: cell 0's start from the centre, px -- amount 0: exactly plain)
+        MUL r2, r5, r1, 8
+        LD r3, 0
+        ADD r2, r2, r3
+        OUT TW, r2              ; cu0
+        MUL r2, r7, r1, 8
+        LD r3, 1
+        ADD r2, r2, r3
+        OUT TW, r2              ; cv0
+        ADDI r11, r11, 1
+        LD r1, 5
+        BLT r11, r1, fwk
+        ; the mirrors: ray j at a0 + j w; below the centre (sin > 0) the lower list, above the upper -- each sorted
+        ; by where lines cross it, left to right (lower: cot rising; upper: cot falling)
+        ST 6, r0
+        ST 7, r0
+        LDI r11, 0              ; (j)
+frj:    IN r1, P3
+        MUL r2, r13, r11, 0
+        ADD r1, r1, r2          ; phi
+        ADD r14, r1, r0
+        CALL psin
+        ADD r4, r14, r0         ; sin
+        LDI r9, 16384
+        ADD r14, r1, r9
+        CALL psin
+        ADD r3, r14, r0         ; cos
+        BEQ r4, r0, frn         ; (along the lines: no crossing)
+        DIV r5, r3, r4, 8       ; cot (x 256)
+        LDI r1, 1792000         ; (|cot| < 7000: steeper rays cross off-screen anyway)
+        MIN r5, r5, r1
+        SUB r1, r0, r1
+        MAX r5, r5, r1
+        LD r1, 5                ; the wedges each side: lower -- right j - 1, left j; upper -- right j, left j - 1
+        ADD r6, r11, r1
+        ADDI r6, r6, -1
+        LDI r7, 0
+frm:    BLT r6, r1, frm2        ; ((j - 1) mod 2 n)
+        SUB r6, r6, r1
+        JMP frm
+frm2:   LDI r1, 6
+        MUL r6, r6, r1, 0       ; (j - 1: its record)
+        MUL r7, r11, r1, 0      ; (j: its)
+        LDI r8, 72              ; (the list)
+        LD r9, 6
+        BLT r0, r4, frl
+        ADD r1, r6, r0          ; (upper: right j, left j - 1)
+        ADD r6, r7, r0
+        ADD r7, r1, r0
+        LDI r8, 114
+        LD r9, 7
+frl:    TBL r1, r6              ; g = B (cot, 1) from the right wedge: gu = DU / CELL cot + b01, gv = DV / CELL cot + b11
+        MUL r10, r1, r5, 8+CL2
+        ADDI r1, r6, 2
+        TBL r1, r1
+        ADD r10, r10, r1
+        ADDI r1, r6, 1
+        TBL r1, r1
+        MUL r12, r1, r5, 8+CL2
+        ADDI r1, r6, 3
+        TBL r1, r1
+        ADD r12, r12, r1
+        ; insert {cot, gu, gv, du, dv, right, left} at its place (r9 entries at r8): shift the later ones up
+        LDI r1, 7
+        MUL r2, r9, r1, 0
+        ADD r2, r8, r2          ; (the end)
+fri:    BEQ r2, r8, frput
+        ADDI r3, r2, -7
+        TBL r1, r3              ; (the one before's cot)
+        BLT r0, r4, frlo
+        BLT r5, r1, frput       ; (upper: falling -- stop at the first one above)
+        JMP frsh
+frlo:   BLT r1, r5, frput       ; (lower: rising)
+frsh:   OUT TP, r2              ; (move it up seven)
+        LDI r14, 7
+frsh2:  TBL r1, r3
+        OUT TW, r1
+        ADDI r3, r3, 1
+        ADDI r14, r14, -1
+        BNE r14, r0, frsh2
+        ADDI r2, r2, -7
+        JMP fri
+frput:  OUT TP, r2
+        OUT TW, r5
+        OUT TW, r10
+        OUT TW, r12
+        ADDI r1, r6, 2
+        TBL r1, r1
+        SAR r1, r1, 8-CL2
+        OUT TW, r1              ; (the right wedge's u, v over CELL lines: b01, b11 x CELL)
+        ADDI r1, r6, 3
+        TBL r1, r1
+        SAR r1, r1, 8-CL2
+        OUT TW, r1
+        OUT TW, r6
+        OUT TW, r7
+        ADDI r9, r9, 1
+        LDI r1, 72
+        BNE r8, r1, frup
+        ST 6, r9
+        JMP frn
+frup:   ST 7, r9
+frn:    ADDI r11, r11, 1
+        LD r1, 5
+        BLT r11, r1, frj
+        LDI r1, 2*GW*256
+        ST 11, r1               ; (m11 / m12: the fetch's wrap ranges -- the mirrored 960 cells, 540 rows)
+        LDI r1, 2*GH*256
+        ST 12, r1
+        LDI r1, 61440
+        ST 13, r1               ; (m13: the entries' header, u v du dv)
+        LD r1, 2
+        MUL r1, r1, r1, 0
+        ST 10, r1               ; (m10: cx^2, the vignette's)
+        ; the vignette about the centre: DS = V (2 cx - 1), DDS = -512 V (x the amount); S0 per line
+        IN r1, P14
+        MUL r1, r1, r15, 8
+        LD r2, 2
+        SHL r2, r2, 1
+        ADDI r2, r2, -1
+        MUL r2, r2, r1, 0
+        ST 8, r2
+        LDI r2, -512
+        MUL r2, r2, r1, 0
+        ST 9, r2
+        IN r1, P14
+        MUL r1, r1, r15, 8
+        ST 5, r1                ; (m5: V a -- 2 n is done with)
+        LDI r1, 244             ; (244 .. 250: the pieces' mirrors by line (x 7), below -- the mode's)
+        OUT TP, r1
+        OUT TW, r0
+        LDI r1, 7*(2-CL2)
+        OUT TW, r1
+        LDI r1, 7*(4-CL2)
+        OUT TW, r1
+        LDI r1, 28
+        OUT TW, r1
+        LDI r1, 42
+        OUT TW, r1
+        OUT TW, r0
+        OUT TW, r1
+        LDI r1, 0               ; bands 0 and 1 staged here (nothing before them)
+        LDI r2, 5
+        CALL piece
+        LDI r1, 1
+        LDI r2, 5
+        CALL piece
+        END
+psin:   LDI r9, 65535           ; (subroutine: sin of the phase r14 (65536 a turn) -> r14, x 32768, to ~1 / 10000:
+        AND r14, r14, r9        ;  t (1 - t^2 (0.6430 - 0.0723 t^2)) x 1.5706, t the quarter turn's fraction --
+        SHR r10, r14, 14        ;  SIN's table is 7 bits; uses r8 .. r10)
+        LDI r9, 16383
+        AND r14, r14, r9
+        LDI r9, 1
+        AND r9, r10, r9
+        BEQ r9, r0, ps1
+        LDI r9, 16384
+        SUB r14, r9, r14
+ps1:    MUL r9, r14, r14, 14    ; t^2 (x 16384)
+        LDI r8, 1184
+        MUL r8, r8, r9, 14
+        ADDI r8, r8, -10534
+        MUL r8, r8, r9, 14
+        ADDI r8, r8, 16000
+        ADDI r8, r8, 9733
+        MUL r14, r8, r14, 13
+        LDI r9, 2
+        BLT r10, r9, ps2
+        SUB r14, r0, r14
+ps2:    RET
+row:    IN r1, Y                ; the line: a fetch's (0, 1, 5, 9 .. -- 2 x 2 cells: every other) writes its row's
+        LDI r0, 0               ;  staged list out; then every line but 0 works out a piece of the band after next
+        BEQ r1, r0, row0
+        LDI r2, CELL-1
+        AND r2, r1, r2
+        LDI r3, 1
+        BNE r2, r3, rp
+        CALL rout
+rp:     IN r1, Y                ; (line 4 b - 3 + p: piece p of band b + 1)
+        ADDI r2, r1, -1
+        LDI r3, 3
+        AND r2, r2, r3
+        ADDI r1, r1, 3
+        SHR r1, r1, 2
+        ADDI r1, r1, 1
+        CALL piece
+        END
+row0:   CALL rout
+        END
+rout:   IN r1, ROW              ; (subroutine: row T's staged list out -- its band's, by the band's parity; 2 x 2
+        ADDI r2, r1, (4>>CL2)-1 ;  cells: an odd T is the band's first row, its own U, V four words on)
+        SHR r2, r2, 2-CL2
+        LDI r3, 1
+        AND r2, r2, r3
+        LDI r3, 156
+        BEQ r2, r0, rf1
+        LDI r3, 200
+rf1:    LDI r7, 2-CL2
+        AND r7, r1, r7
+        SHL r7, r7, 2
+        ADDI r7, r7, 1          ; (r7: U's place in an entry)
+        SHL r13, r1, CL2        ; dy at the row's first line: CELL T - cy (amount 0: exactly its own row)
+        LD r2, 3
+        SUB r13, r13, r2
+        BNE r13, r0, rf2
+        LDI r13, 1
+rf2:    ADDI r6, r3, 1
+        TBL r6, r6              ; (the left edge's wedge) -- the fetch's start: that wedge at cell 0
+        ADDI r1, r6, 4
+        TBL r1, r1
+        ADDI r2, r6, 2
+        TBL r2, r2
+        MUL r2, r2, r13, 8
+        ADD r1, r1, r2
+        OUT U0, r1
+        ADDI r1, r6, 5
+        TBL r1, r1
+        ADDI r2, r6, 3
+        TBL r2, r2
+        MUL r2, r2, r13, 8
+        ADD r1, r1, r2
+        OUT V0, r1
+        TBL r1, r6
+        OUT DUC, r1
+        ADDI r1, r6, 1
+        TBL r1, r1
+        OUT DVC, r1
+        TBL r4, r3              ; (the end)
+        ADDI r5, r3, 2
+        BNE r4, r5, rf4
+        LDI r1, 4095            ; (none on the screen: an empty list -- else the last stays in force)
+        OUT FL, r1
+        RET
+rf4:    TBL r1, r5              ; each entry {header, U, V, DU, DV, U, V (the band's first row)}
+        OUT FL, r1
+        ADD r6, r5, r7
+        TBL r1, r6
+        OUT FL, r1              ; U
+        ADDI r6, r6, 1
+        TBL r1, r6
+        OUT FL, r1              ; V
+        ADDI r6, r5, 3
+        TBL r1, r6
+        OUT FL, r1              ; DU
+        ADDI r6, r6, 1
+        TBL r1, r6
+        OUT FL, r1              ; DV
+        ADDI r5, r5, 7
+        BLT r5, r4, rf4
+        RET
+piece:  SHL r13, r1, 2          ; (subroutine: piece r2 of band r1's staged list -- dy at the band's last line: 4 b - cy
+        LD r3, 3                ;  (4 x 4 cells: its row's first; 2 x 2: its second row's); the list (below /
+        SUB r13, r13, r3        ;  above); the piece's mirrors (244 + r2: from, to, x 7): crossed left of the screen,
+        BNE r13, r0, pc0        ;  the left edge's wedge after them; on the screen, staged {header, U, V, DU, DV}
+        LDI r13, 1              ;  at the cell boundary nearest the mirror, the source point carried there, and the
+pc0:    LDI r3, 1               ;  band's first row's U, V (CELL lines up: less the right wedge's step); a cell
+        AND r3, r1, r3          ;  already staged: the later one stands)
+        LDI r15, 156            ; (r15: the staged list {its end, the left edge's wedge, the entries})
+        BEQ r3, r0, pc1
+        LDI r15, 200
+pc1:    LDI r8, 72
+        LD r9, 6
+        BLT r0, r13, pc2
+        LDI r8, 114
+        LD r9, 7
+pc2:    ADDI r3, r2, 244
+        TBL r11, r3
+        ADDI r3, r3, 1
+        TBL r12, r3
+        LDI r4, 7
+        MUL r9, r9, r4, 0
+        MIN r12, r12, r9
+        ADD r12, r8, r12        ; (past the last)
+        BNE r11, r0, pc3
+        OUT TP, r15             ; (from the first: an empty list, the left edge's wedge left of the first mirror)
+        ADDI r3, r15, 2
+        OUT TW, r3
+        ADDI r3, r8, 6
+        TBL r3, r3
+        OUT TW, r3
+pc3:    ADD r11, r8, r11        ; (the first)
+        TBL r5, r15             ; (r5: the next's place, r6: the last's header)
+        LDI r6, -1
+        ADDI r3, r15, 2
+        BEQ r5, r3, pc4
+        ADDI r6, r5, -7
+        TBL r6, r6
+pc4:    LD r10, 2               ; cx
+        SHL r8, r10, 8          ; (cx x 256)
+pl:     BGE r11, r12, px
+        TBL r9, r11             ; (cot)
+        MUL r4, r9, r13, 8
+        ADD r4, r4, r10         ; x = cx + dy cot (px: bounds first -- at px x 256 a far crossing overflows)
+        LDI r1, CELL
+        BGE r4, r1, pl1
+        ADDI r1, r15, 1         ; (left of the screen: the wedge after it is the left edge's)
+        OUT TP, r1
+        ADDI r1, r11, 5
+        TBL r1, r1
+        OUT TW, r1
+        JMP pln
+pl1:    LDI r1, W-CELL
+        BGE r4, r1, px          ; (past the line: the rest too)
+        MUL r4, r9, r13, 0      ; (on the screen: x again, to 1/256 px)
+        ADD r4, r4, r8
+        ADDI r14, r4, 128*CELL
+        SHR r14, r14, 8+CL2     ; (its cell: the boundary nearest the mirror)
+        SHL r1, r14, 8+CL2
+        SUB r4, r1, r4          ; (from the mirror to it, px x 256)
+        LD r1, 13
+        OR r14, r14, r1         ; (the entry's header: u v du dv)
+        BNE r14, r6, pl2
+        ADDI r5, r5, -7         ; (the last's cell: this one stands)
+pl2:    OUT TP, r5
+        OUT TW, r14
+        ADD r6, r14, r0
+        ADDI r9, r11, 5
+        TBL r9, r9              ; (the right wedge)
+        TBL r7, r9              ; (its DU)
+        ADDI r1, r11, 1         ; the source point at the mirror: the centre's + dy x the mirror's rate; carried to
+        TBL r1, r1              ;  the boundary (+ du there); 1/8 cell over (amount 0: no rounding down a cell);
+        MUL r1, r1, r13, 8      ;  one wrap correction each (the drift from the centre is under a period)
+        LD r2, 0
+        ADD r1, r1, r2
+        MUL r2, r7, r4, 16+CL2
+        ADD r1, r1, r2
+        ADDI r1, r1, 32
+        BGE r1, r0, pl3
+        LD r2, 11
+        ADD r1, r1, r2
+pl3:    OUT TW, r1              ; U
+        ADDI r3, r11, 2
+        TBL r3, r3
+        MUL r3, r3, r13, 8
+        LD r2, 1
+        ADD r3, r3, r2
+        ADDI r2, r9, 1
+        TBL r9, r2              ; (its DV)
+        MUL r2, r9, r4, 16+CL2
+        ADD r3, r3, r2
+        ADDI r3, r3, 32
+        LD r2, 12
+        BGE r3, r0, pl4
+        ADD r3, r3, r2
+pl4:    BLT r3, r2, pl5
+        SUB r3, r3, r2
+pl5:    OUT TW, r3              ; V
+        OUT TW, r7              ; DU
+        OUT TW, r9              ; DV
+        LDI r2, 4-CELL          ; (4 x 4 cells: a band is one row)
+        BEQ r2, r0, pla
+        ADDI r2, r11, 3         ; the band's first row: U, V less CELL lines of the right wedge's
+        TBL r2, r2
+        SUB r1, r1, r2
+        LD r2, 11
+        BGE r1, r0, pl6
+        ADD r1, r1, r2
+pl6:    BLT r1, r2, pl7
+        SUB r1, r1, r2
+pl7:    OUT TW, r1              ; U
+        ADDI r2, r11, 4
+        TBL r2, r2
+        SUB r3, r3, r2
+        LD r2, 12
+        BGE r3, r0, pl8
+        ADD r3, r3, r2
+pl8:    BLT r3, r2, pl9
+        SUB r3, r3, r2
+pl9:    OUT TW, r3              ; V
+pla:    ADDI r5, r5, 7
+pln:    ADDI r11, r11, 7
+        JMP pl
+px:     OUT TP, r15
+        OUT TW, r5
+        RET
+line:   IN r1, Y                ; the vignette: 256 - V a ((x - cx)^2 + dy^2) / 65536
+        LD r2, 3
+        SUB r1, r1, r2
+        ABS r1, r1
+        MUL r2, r1, r1, 0
+        LD r3, 10
+        ADD r2, r2, r3
+        LD r4, 5
+        MUL r2, r2, r4, 16
+        LDI r3, 256
+        SUB r2, r3, r2
+        OUT S0, r2
+        LD r2, 8
+        OUT DS, r2
+        LD r2, 9
+        OUT DDS, r2
+        END

@@ -1,0 +1,70 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="520" viewBox="0 0 900 520" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="14">
+  <rect width="900" height="520" fill="#ffffff"/>
+  <text x="450" y="30" text-anchor="middle" font-size="18" font-weight="bold" fill="#222">PCM1808 audio ADC to Tang Nano 20K (HDMI and LCD builds)</text>
+
+  <!-- Tang Nano block -->
+  <rect x="40" y="60" width="290" height="400" rx="8" fill="#eef3fb" stroke="#36c" stroke-width="2"/>
+  <text x="185" y="86" text-anchor="middle" font-weight="bold" fill="#225">Tang Nano 20K</text>
+  <text x="185" y="104" text-anchor="middle" font-size="12" fill="#445">header pin (FPGA pin)</text>
+  <text x="185" y="270" text-anchor="middle" font-size="12" fill="#445">pin 1 of each header is at the USB-C end</text>
+  <text x="185" y="286" text-anchor="middle" font-size="12" fill="#445">(J6 pins 19-20 at the HDMI end)</text>
+
+  <!-- PCM1808 block -->
+  <rect x="580" y="60" width="280" height="400" rx="8" fill="#f3fbef" stroke="#393" stroke-width="2"/>
+  <text x="720" y="86" text-anchor="middle" font-weight="bold" fill="#252">PCM1808 module</text>
+  <text x="720" y="104" text-anchor="middle" font-size="12" fill="#454">pin label (alternatives)</text>
+
+  <g font-size="13">
+    <!-- rows: y positions -->
+    <!-- 5V -->
+    <text x="320" y="144" text-anchor="end">J5 pin 1  +5V</text>
+    <line x1="330" y1="140" x2="580" y2="140" stroke="#c00" stroke-width="2.5"/>
+    <text x="590" y="144">5V (VCC) analog supply</text>
+    <!-- 3V3 -->
+    <text x="320" y="184" text-anchor="end">J6 pin 19  3V3</text>
+    <line x1="330" y1="180" x2="580" y2="180" stroke="#e80" stroke-width="2.5"/>
+    <text x="590" y="184">3.3V (VDD) digital supply</text>
+    <!-- GND -->
+    <text x="320" y="224" text-anchor="end">J6 pin 20  GND</text>
+    <line x1="330" y1="220" x2="580" y2="220" stroke="#000" stroke-width="2.5"/>
+    <text x="590" y="224">GND</text>
+    <!-- mode pins tied to GND -->
+    <line x1="545" y1="220" x2="545" y2="300" stroke="#000" stroke-width="1.5"/>
+    <line x1="545" y1="250" x2="580" y2="250" stroke="#000" stroke-width="1.5"/>
+    <line x1="545" y1="275" x2="580" y2="275" stroke="#000" stroke-width="1.5"/>
+    <line x1="545" y1="300" x2="580" y2="300" stroke="#000" stroke-width="1.5"/>
+    <circle cx="545" cy="220" r="3.5" fill="#000"/>
+    <circle cx="545" cy="250" r="3" fill="#000"/>
+    <circle cx="545" cy="275" r="3" fill="#000"/>
+    <text x="590" y="254">MD0</text>
+    <text x="590" y="279">MD1</text>
+    <text x="590" y="304">FMT</text>
+    <text x="645" y="279" font-size="12" fill="#555">tied to GND: slave mode, I2S</text>
+
+    <!-- SCKI -->
+    <text x="320" y="344" text-anchor="end">J5 pin 4  (80)</text>
+    <line x1="330" y1="340" x2="572" y2="340" stroke="#36c" stroke-width="2.5"/>
+    <polygon points="580,340 570,335 570,345" fill="#36c"/>
+    <text x="590" y="344">SCK (SCKI)  12.375 MHz</text>
+    <!-- BCK -->
+    <text x="320" y="374" text-anchor="end">J5 pin 7  (56)</text>
+    <line x1="330" y1="370" x2="572" y2="370" stroke="#36c" stroke-width="2.5"/>
+    <polygon points="580,370 570,365 570,375" fill="#36c"/>
+    <text x="590" y="374">BCK  3.09 MHz</text>
+    <!-- LRCK -->
+    <text x="320" y="404" text-anchor="end">J5 pin 11  (55)</text>
+    <line x1="330" y1="400" x2="572" y2="400" stroke="#36c" stroke-width="2.5"/>
+    <polygon points="580,400 570,395 570,405" fill="#36c"/>
+    <text x="590" y="404">LRC (LRCK)  48.34 kHz</text>
+    <!-- DOUT -->
+    <text x="320" y="434" text-anchor="end">J5 pin 8  (54)</text>
+    <line x1="338" y1="430" x2="580" y2="430" stroke="#393" stroke-width="2.5"/>
+    <polygon points="330,430 340,425 340,435" fill="#393"/>
+    <text x="590" y="434">OUT (DOUT)  audio data</text>
+    <text x="455" y="325" text-anchor="middle" font-size="12" fill="#555">keep under ~15 cm, ground wire alongside</text>
+  </g>
+
+  <!-- line in -->
+  <text x="450" y="482" text-anchor="middle" font-size="13" fill="#333">line in: LIN / RIN or the module's 3.5 mm jack (line level, up to ~3 V p-p)</text>
+  <text x="450" y="505" text-anchor="middle" font-size="12" fill="#555">The FPGA generates all three clocks (PCM1808 is the I2S slave) and holds the on-board MAX98357A amp in shutdown (pin 51 low).</text>
+</svg>

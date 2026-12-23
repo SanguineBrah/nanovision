@@ -1,0 +1,566 @@
+; Rows: ball -- a glass ball rolling around the picture, seen from above (rows, not columns: a column program
+; cannot refract vertically). Its travel: a pool ball bouncing off
+; the walls, a confident downbeat striking it along its way, clear kicks pushing it, friction back to its base
+; speed; each bar it bounces towards the camera (~3 x at the top). It looks like the glass rods: the picture behind
+; it inverted and magnified (P4, as glass's), squeezed to the rim -- vertically each line by the rod's curve of
+; its distance from the centre (on the fetch list), across the line by vglass's fitted curve scaled to the line's
+; chord (fetch-list knots) -- and lit as the rods, by the distance from the centre: 228 + 41 q inside, two rim
+; pieces rising to ~510 at the edge (q = (d / R)^2: each piece exactly one light curve along a line, on the
+; column list). The picture behind it holds still. Written by the ROW program (even lines the fetch list, odd ones
+; the column list: each stays in force a line more); its LINE program writes none.
+; P0 radius (px)   P1 base speed (px x 256 a frame)   P2 vertical / horizontal speed (x 256)   P3 a downbeat's
+; strike   P4 magnification (x 256)   P5 the bounce's growth (x 256)   P11 / P13 music   P15 amount (the radius
+; x it: none at 0)
+; m0 / m6 x / y (x 256)  m1 / m7 the velocities  m2 R  m3 / m4 cx / cy  m5 the bounce's phase  m8 the speed now
+; m9 last frame's pulse << 16 | kick << 8 | the beat's phase  m10 the line's last cell / x (the lists' order)
+; Table 0 .. 127 sqrt(1 - t^2) (x 32767); 128 .. the frame's constants (below).
+.rows
+.p 0 300*H//1080
+.p 1 280
+.p 2 160
+.p 3 200*H//1080
+.p 4 256
+.p 5 512
+.p 15 256
+.walk 1 150*H//1080 420*H//1080 2
+.walk 2 90 230 1
+.walk 3 128 320 1
+.walk 4 128 384 0
+.walk 5 448 576 1
+.table 0 32767 32766 32763 32758 32751 32742 32730 32717 32702 32685 32665 32644 32620 32595 32567 32538
+.table 16 32506 32472 32436 32398 32358 32316 32272 32225 32177 32126 32073 32018 31961 31901 31840 31776
+.table 32 31710 31641 31571 31498 31423 31346 31266 31184 31099 31013 30923 30832 30738 30641 30542 30441
+.table 48 30337 30230 30121 30009 29894 29777 29657 29535 29410 29281 29150 29016 28880 28740 28597 28451
+.table 64 28302 28150 27995 27836 27674 27509 27340 27168 26992 26813 26630 26443 26252 26058 25859 25656
+.table 80 25449 25237 25021 24801 24576 24346 24111 23871 23626 23375 23119 22857 22589 22314 22034 21746
+.table 96 21452 21150 20841 20524 20199 19865 19522 19169 18806 18433 18048 17650 17240 16816 16377 15921
+.table 112 15448 14956 14442 13904 13339 12745 12115 11446 10728 9953 9104 8159 7080 5792 4104 0
+frame:  LDI r14, 3
+        OUT FETCH, r14          ; (mirrored repeat; line mode)
+        LDI r14, 0
+        OUT CW, r14
+        OUT CH, r14
+        LDI r14, 1
+        SHL r14, r14, 16
+        ST 14, r14              ; m14: the column scale handed on: 1
+        OUT DUC, r14
+        LDI r6, 0
+        ST 15, r6               ; m15: the column shift: 0
+        LDI r1, 256
+        OUT S0, r1
+        OUT DS, r6
+        OUT DDS, r6
+        OUT U0, r6
+        OUT DVC, r6
+        IN r1, P15
+        IN r2, P0
+        MUL r2, r2, r1, 8       ; R0 = the radius x the amount (on the floor: the walls)
+        ST 2, r2
+        LDI r7, 8
+        BGE r2, r7, fgo
+        ST 2, r6                ; (too small: no ball)
+        END
+fgo:    IN r5, P1              ; the speed: a calm base, struck by the music, slowed by friction
+        LD r15, 8
+        MAX r15, r15, r5
+        LD r9, 9               ; (last frame: the pulse << 16 | the kick << 8 | the beat's phase)
+        IN r10, P13
+        LDI r13, 255
+        AND r8, r10, r13        ; the beat's phase now
+        SHR r10, r10, 8         ; its pulse (255: a confident downbeat)
+        IN r11, P11
+        SHR r11, r11, 8         ; kick onsets
+        AND r12, r9, r13
+        SUB r12, r8, r12        ; the phase's step this frame (the tempo)
+        BGE r12, r6, nb0
+        ADDI r12, r12, 256
+nb0:    LD r7, 5               ; the bounce: its own phase (beats x 256; 960 = 3.75 beats: on the floor)
+        LDI r14, 960
+        BLT r7, r14, nb1        ; (in the air: it carries on -- a downbeat mid-air is ignored: no jumps)
+        SHR r4, r9, 16
+        BNE r10, r13, nb2
+        BEQ r4, r13, nb2
+        LDI r7, 0               ; a new downbeat with it on the floor: it leaves the floor
+nb1:    ADD r7, r7, r12
+        MIN r7, r7, r14         ; (lands just before the next downbeat)
+        ST 5, r7
+nb2:    SHR r12, r9, 16
+        BNE r10, r13, nk1
+        BEQ r12, r13, nk1       ; a new downbeat: a big strike (along its way: a physics push)
+        IN r14, P3
+        MUL r14, r14, r5, 6
+        ADD r15, r15, r14
+nk1:    SHR r12, r9, 8
+        AND r12, r12, r13
+        SUB r14, r11, r12
+        LDI r12, 96
+        BLT r14, r12, nk2       ; a clear kick (a jump of 96): a push
+        ADD r15, r15, r5
+nk2:    SHL r9, r10, 16
+        SHL r12, r11, 8
+        OR r9, r9, r12
+        OR r9, r9, r8
+        ST 9, r9
+        SUB r14, r15, r5        ; friction: back toward the base, 1/32 a frame
+        SAR r14, r14, 5
+        SUB r15, r15, r14
+        SHL r14, r5, 3
+        MIN r15, r15, r14       ; (at most 8 x the base)
+        ST 8, r15
+        LD r3, 0               ; travel, as a pool ball: x += vx, bounced off the sides ...
+        LD r4, 1
+        ADD r5, r15, r6
+        BGE r4, r6, fpos
+        SUB r5, r6, r5          ; (keep the direction)
+fpos:   ADD r3, r3, r5
+        SHL r7, r2, 8
+        BGE r3, r7, fl1
+        ADD r3, r7, r6
+        ADD r5, r15, r6
+fl1:    LDI r8, W
+        SUB r8, r8, r2
+        SHL r8, r8, 8
+        BLT r3, r8, fl2
+        ADD r3, r8, r6
+        ADD r5, r15, r6
+        SUB r5, r6, r5
+fl2:    ST 0, r3
+        ST 1, r5
+        LD r11, 6              ; ... and y += vy (vx x the walked ratio), bounced off the top and bottom
+        LD r12, 7
+        IN r14, P2
+        MUL r13, r15, r14, 8
+        BGE r12, r6, fpy
+        SUB r13, r6, r13
+fpy:    ADD r11, r11, r13
+        SHL r7, r2, 8
+        BGE r11, r7, fl3
+        ADD r11, r7, r6
+        SUB r13, r6, r13
+        ABS r13, r13
+fl3:    LDI r8, H
+        SUB r8, r8, r2
+        SHL r8, r8, 8
+        BLT r11, r8, fl4
+        ADD r11, r8, r6
+        ABS r13, r13
+        SUB r13, r6, r13
+fl4:    ST 6, r11
+        ST 7, r13
+        SHR r14, r11, 8
+        ST 4, r14              ; cy
+        SHR r3, r3, 8
+        ST 3, r3               ; cx
+        LD r7, 5               ; the bounce towards the camera (its own phase: smooth, whatever the bar clock does)
+        LDI r12, 256
+        LDI r8, 960
+        BGE r7, r8, ng          ; (on the floor)
+        LDI r8, 34
+        MUL r7, r7, r8, 0       ; (960 -> pi)
+        SIN r7, r7
+        IN r8, P5
+        MUL r7, r7, r8, 15
+        ADDI r12, r7, 256
+ng:     MUL r2, r2, r12, 8      ; nearer, bigger (up to ~3 x at the top: it spills past the edges)
+        ST 2, r2
+        ; the frame's constants for the lines (table 128 ..)
+        LDI r1, 128
+        OUT TP, r1
+        LD r3, 3
+        OUT TW, r3              ; 128 cx (px)
+        LD r4, 4
+        OUT TW, r4              ; 129 cy (lines)
+        OUT TW, r2              ; 130 R (px)
+        SHL r1, r3, 8-CL2
+        OUT TW, r1              ; 131 cx (cells x 256)
+        SHL r1, r4, 8-CL2
+        OUT TW, r1              ; 132 cy (rows x 256)
+        IN r5, P4               ; (m: the magnification, x 256)
+        MUL r1, r2, r5, 8+CL2
+        OUT TW, r1              ; 133 m R / CELL: rows x 256 a unit of the curve g (x 4096)
+        LDI r1, 107
+        MUL r1, r5, r1, 6+CL2
+        OUT TW, r1              ; 134 1.665 m x 256 / CELL: the rim's u offset a px of chord (x 256)
+        LDI r1, -1236
+        MUL r1, r5, r1, 0
+        OUT TW, r1              ; 135 du at the rim, -4.83 m (x 65536)
+        LDI r1, -393
+        MUL r1, r5, r1, 0
+        OUT TW, r1              ; 136 at the knot, -1.535 m
+        LDI r1, -271
+        MUL r1, r5, r1, 0
+        OUT TW, r1              ; 137 at the middle, -1.06 m
+        LDI r1, 4326
+        MUL r1, r5, r1, 8
+        OUT TW, r1              ; 138 16.9 m: the rim pieces' ddu x the chord (/ w px << 18)
+        LDI r1, 151
+        MUL r1, r5, r1, 8
+        OUT TW, r1              ; 139 0.59 m: the inner pieces'
+        MUL r3, r2, r2, 0       ; R^2
+        LDI r1, 41
+        DIV r1, r1, r3, 16
+        OUT TW, r1              ; 140 Bq inside: 41 x 65536 / R^2
+        LDI r1, 360
+        DIV r1, r1, r3, 16
+        OUT TW, r1              ; 141 the first rim piece's: 360
+        LDI r1, 705
+        DIV r1, r1, r3, 16
+        OUT TW, r1              ; 142 the outer rim piece's: 705
+        LDI r1, 172
+        MUL r1, r2, r1, 8
+        OUT TW, r1              ; 143 0.67 R: q 0.449, inside | the first rim piece
+        LDI r1, 230
+        MUL r1, r2, r1, 8
+        OUT TW, r1              ; 144 0.9 R: q 0.81, the first | the outer rim piece
+        LDI r1, 140
+        TBL r1, r1
+        SHL r1, r1, 9
+        OUT TW, r1              ; 145 .. 147 the pieces' DDS (Bq x 512): inside, the first rim, the outer
+        LDI r1, 141
+        TBL r1, r1
+        SHL r1, r1, 9
+        OUT TW, r1
+        LDI r1, 142
+        TBL r1, r1
+        SHL r1, r1, 9
+        OUT TW, r1
+        LDI r1, 86016
+        ST 3, r1                ; (m3 / m4, free once cx / cy are in the table: the fetch list's headers)
+        LDI r1, 94208
+        ST 4, r1
+        END
+row:    IN r1, Y                ; the line: its own row (the fetch's base); the ball on it -> both lists
+        SHR r12, r1, CL2
+        SHL r12, r12, 8
+        OUT V0, r12             ; (r12: the row x 256)
+        LDI r0, 0
+        LD r2, 2
+        LDI r1, 64
+        BLT r2, r1, rnone       ; (none, or too small for its light yet: gliding in)
+        IN r1, Y
+        LDI r3, 129
+        TBL r3, r3
+        SUB r13, r1, r3         ; dy (lines)
+        ABS r4, r13
+        BGE r4, r2, rnone       ; (not on the ball)
+        DIV r6, r4, r2, 12      ; t = |dy| / R (x 4096; the vertical's too)
+        SHR r5, r6, 5           ; (x 128: the sqrt table)
+        TBL r5, r5
+        MUL r11, r5, r2, 15     ; w: the chord's half (px)
+        LDI r1, 4
+        BLT r11, r1, rnone
+        ST 12, r11              ; (m12: w, px)
+        ST 13, r13              ; (m13: dy)
+        IN r1, Y                ; even lines the fetch list, odd ones the column list: each stays in force for the
+        LDI r5, 1               ;  next line too (half the work a line; a line's lag -- the fetch is in CELL-line cells
+        AND r1, r1, r5          ;  anyway)
+        BNE r1, r0, rfdone
+        ; the vertical: v = cy -+ m R/4 g(t), g the rod's curve (vdrum's fit, x 4096; 1.665 at the rim)
+        CALL gcurve             ; (t: r6)
+        LDI r9, 133
+        TBL r9, r9
+        MUL r7, r7, r9, 4       ; (rows x 256: g / 4096 x m R / CELL x 256)
+        LDI r9, 132
+        TBL r9, r9
+        BLT r13, r0, rg3
+        SUB r7, r0, r7          ; (below the middle: from above -- inverted)
+rg3:    ADD r7, r9, r7          ; v
+        LDI r9, 2*GH*256          ; (the mirrored 540 rows)
+        BGE r7, r0, rg4
+        ADD r7, r7, r9
+rg4:    BLT r7, r9, rg5
+        SUB r7, r7, r9
+rg5:    ST 11, r7               ; (m11: v)
+        ; across: the knots at -w, -0.805 w, 0, 0.805 w, w (cells), u from the rod's curve, each piece's du / ddu
+        ; (vglass's fit, scaled to the chord), written in order (kemit); cut by the left edge, the state at cell 1
+        ; straight from the curve first
+        LD r11, 12              ; w (px)
+        LDI r1, 138
+        TBL r1, r1
+        DIV r14, r1, r11, 16+CL2 ; D1: the rim pieces' ddu
+        LDI r1, 9
+        MUL r15, r14, r1, 8     ; D2 = D1 x 0.0349: the inner pieces'
+        LDI r1, 128
+        TBL r10, r1             ; cx (px) -- the knots from it rounded down to a cell (the odd lines shift the
+        LDI r1, -CELL           ;  columns inside the ball by the rest, cx & (CELL-1): the lens pixel-exact), the
+        AND r10, r10, r1        ;  picture's centre from the exact one
+        LDI r1, 131
+        TBL r3, r1              ; (cx, cells x 256: exact)
+        LDI r1, 134
+        TBL r1, r1
+        MUL r8, r11, r1, 0      ; o1 = 1.665 m w (cells x 256)
+        LDI r1, 161
+        MUL r9, r8, r1, 8       ; o2 = 0.6273 o1 (the fitted curve's at the knot, 1.0445 / 1.665: as the pieces')
+        LDI r1, 206
+        MUL r2, r11, r1, 8
+        ST 10, r2               ; (m10: 0.805 w)
+        LDI r6, -1              ; (r6: the last cell written; -1 none)
+        SUB r1, r10, r11
+        LDI r2, CELL
+        BGE r1, r2, rcut0
+        SUB r4, r10, r2         ; (cut: at cell 1, CELL px -- t there, its u, du and piece's ddu)
+        DIV r6, r4, r11, 12     ; (t: r6, kept through gcurve)
+        CALL gcurve
+        LDI r2, 154
+        MUL r1, r8, r2, 8       ; (m w: o1 / 1.665)
+        MUL r7, r7, r1, 12
+        ADD r11, r3, r7         ; u (the left half: the right's picture)
+        LD r2, 10               ; (which piece: the rim's only if the left knot's cell is past cell 1 -- as the
+        SUB r2, r10, r2         ;  knots are written: one at cell 1 or before is not)
+        SAR r2, r2, CL2
+        LDI r1, 1
+        BGE r1, r2, rc1
+        LDI r1, 3297
+        SUB r6, r6, r1          ; (on the rim piece: 1.535 + 16.9 e)
+        LDI r1, 4326
+        MUL r6, r6, r1, 12
+        LDI r1, 393
+        ADD r6, r6, r1
+        ADD r13, r14, r0
+        JMP rc2
+rc1:    LDI r1, 151             ; (inside: 1.06 + 0.59 t)
+        MUL r6, r6, r1, 12
+        LDI r1, 271
+        ADD r6, r6, r1
+        ADD r13, r15, r0
+rc2:    IN r1, P4
+        MUL r12, r6, r1, 0
+        SUB r12, r0, r12        ; du = -m s (x 65536)
+        LDI r1, 1
+        LDI r6, -1
+        CALL kemit
+rcut0:  LD r11, 12
+        SUB r1, r10, r11        ; the left rim
+        SAR r1, r1, CL2
+        ADD r11, r3, r8
+        LDI r12, 135
+        TBL r12, r12
+        ADD r13, r14, r0
+        CALL kemit
+        LD r2, 10               ; the left knot
+        SUB r1, r10, r2
+        SAR r1, r1, CL2
+        ADD r11, r3, r9
+        LDI r12, 136
+        TBL r12, r12
+        ADD r13, r15, r0
+        CALL kemit
+        SAR r1, r10, CL2        ; the middle
+        ADD r11, r3, r0
+        LDI r12, 137
+        TBL r12, r12
+        SUB r13, r0, r15
+        CALL kemit
+        LD r2, 10               ; the right knot
+        ADD r1, r10, r2
+        SAR r1, r1, CL2
+        SUB r11, r3, r9
+        LDI r12, 136
+        TBL r12, r12
+        SUB r13, r0, r14
+        CALL kemit
+        LD r2, 12               ; the right rim: plain again, v back to the row's
+        ADD r1, r10, r2
+        SAR r1, r1, CL2
+        ADDI r1, r1, 1
+        SHL r11, r1, 8
+        LDI r12, 1
+        SHL r12, r12, 16
+        ADD r13, r0, r0
+        ADD r7, r6, r0
+        LDI r6, -2              ; (-2: the end; r7 the last)
+        CALL kemit
+        END
+kemit:  BGE r6, r1, kex         ; (subroutine: a knot at cell r1, u r11, du r12, ddu r13 -- written if after the
+                                ;  last (r6: -1 none, -2 this is the end, r7 then the last); the first and the end
+                                ;  carry v; past the line's end harmless, never reached)
+        LD r5, 3
+        LDI r4, -2
+        BNE r6, r4, ke2
+        BGE r7, r1, kex         ; (the end: after the last)
+        IN r7, Y
+        SHR r7, r7, CL2
+        SHL r7, r7, 8
+        LD r5, 4
+        JMP kw0
+ke2:    LDI r4, -1
+        BNE r6, r4, kw0
+        LD r7, 11               ; (the first: the ball's v too)
+        LD r5, 4
+kw0:    LDI r4, 2*GW*256          ; (u into the wrap range: the mirrored 960 cells)
+        BGE r11, r0, kw2
+        ADD r11, r11, r4
+kw2:    BLT r11, r4, kw3
+        SUB r11, r11, r4
+kw3:    OR r4, r1, r5
+        OUT FL, r4
+        OUT FL, r11
+        LDI r4, 8192
+        AND r4, r5, r4
+        BEQ r4, r0, kw4
+        OUT FL, r7
+kw4:    OUT FL, r12
+        OUT FL, r13
+        ADD r6, r1, r0
+kex:    RET
+gcurve: LDI r7, 3297            ; (subroutine: the rod's curve g(t), t r6 x 4096 -> r7 (1.665 at t 1); uses r4 r5)
+        BLT r6, r7, gc1
+        SUB r7, r6, r7          ; (past the knot: 1.0445 + e (1.535 + 8.45 e))
+        LDI r4, 2163
+        MUL r4, r4, r7, 12
+        ADDI r4, r4, 393
+        MUL r7, r4, r7, 8
+        ADDI r7, r7, 4278
+        RET
+gc1:    LDI r4, 76              ; (t (1.06 + 0.295 t))
+        MUL r4, r4, r6, 12
+        ADDI r4, r4, 271
+        MUL r7, r4, r6, 8
+        RET
+rfdone: ; the light, as the rods' by q = (d / R)^2: the outer rim piece (q > 0.81), the first (q > 0.449), inside,
+        ; mirrored; each piece's start x, its light A + Bq q (S / DS / DDS there, exactly); table 180 .. the starts
+        LD r13, 13              ; dy
+        LD r11, 12              ; w
+        LDI r1, 128
+        TBL r10, r1             ; cx
+        ABS r4, r13
+        LDI r1, 144
+        TBL r5, r1              ; 0.9 R
+        LDI r6, 0               ; b2 (0: none)
+        BGE r4, r5, rl1
+        DIV r1, r4, r5, 7
+        TBL r1, r1
+        MUL r6, r1, r5, 15      ; b2 = sqrt((0.9 R)^2 - dy^2)
+rl1:    LDI r1, 143
+        TBL r5, r1              ; 0.67 R
+        LDI r7, 0               ; b1
+        BGE r4, r5, rl2
+        DIV r1, r4, r5, 7
+        TBL r1, r1
+        MUL r7, r1, r5, 15      ; b1
+rl2:    LDI r9, -6              ; (r9: the last x written; -6 none) -- each piece from its start (its light there
+        SUB r5, r10, r11        ;  a constant: the starts are on the pieces' q), cut by the edge or crowding
+        LDI r2, 510             ;  (lpiece)
+        LDI r3, 142
+        SUB r8, r10, r6         ; (the next start: the first rim piece's, or the other side's outer)
+        BNE r6, r0, rl2a
+        ADD r8, r10, r11
+rl2a:   CALL lpiece             ; the outer rim (left)
+        BEQ r6, r0, rl4
+        SUB r5, r10, r6
+        LDI r2, 376
+        LDI r3, 141
+        SUB r8, r10, r7
+        BNE r7, r0, rl2b
+        ADD r8, r10, r6
+rl2b:   CALL lpiece             ; the first rim piece (left)
+        BEQ r7, r0, rl3
+        SUB r5, r10, r7
+        LDI r2, 246
+        LDI r3, 140
+        ADD r8, r10, r7
+        CALL lpiece             ; inside
+        ADD r5, r10, r7
+        LDI r2, 246
+        LDI r3, 141
+        ADD r8, r10, r6
+        CALL lpiece             ; the first rim piece (right)
+rl3:    ADD r5, r10, r6
+        LDI r2, 376
+        LDI r3, 142
+        ADD r8, r10, r11
+        CALL lpiece             ; the outer rim (right)
+rl4:    ADD r5, r10, r11        ; the end: the light and the columns back (5 past the last at least)
+        ADDI r2, r9, 5
+        MAX r5, r5, r2
+        LDI r2, W
+        BGE r5, r2, rldone
+        LDI r1, 274432
+        OR r1, r5, r1
+        OUT CL, r1
+        SHL r1, r5, 8
+        OUT CL, r1
+        LDI r1, 1
+        SHL r1, r1, 16
+        OUT CL, r1
+rldone: END
+lpiece: LDI r14, -6              ; (subroutine: a light piece from x r5 to r8, its light r2 there, its Bq's
+        BEQ r9, r14, lpf        ;  index r3 (r10 cx, r13 dy): at the first x free -- 6 past the last written; the
+        ADDI r1, r9, 6          ;  first from 0 if cut by the edge, and it also shifts the columns by cx & (CELL-1) (5
+        BGE r1, r8, lpx         ;  fields: the next 8 past it) -- its light computed where it's moved; skipped if
+        LDI r14, W           ;  over by then)
+        BGE r1, r14, lpx
+        TBL r14, r3             ; Bq
+        BGE r5, r1, lp3         ; (at its own start: the constant there)
+        ADD r5, r1, r0          ; (crowded: from the first x free)
+        SUB r2, r5, r10         ; (A + Bq q at x)
+        MUL r2, r2, r2, 0
+        MUL r4, r13, r13, 0
+        ADD r2, r2, r4
+        MUL r2, r2, r14, 16
+        LDI r4, 140
+        SUB r4, r3, r4
+        LDI r12, 228
+        BEQ r4, r0, lpa
+        LDI r12, 84
+        LDI r15, 1
+        BEQ r4, r15, lpa
+        LDI r12, -195
+lpa:    ADD r2, r2, r12
+lp3:    LDI r4, 229376
+        OR r4, r5, r4
+        OUT CL, r4
+        JMP lpt
+lpf:    BGE r0, r8, lpx         ; (the first: over before x 0 -- the next is first)
+        LDI r14, W
+        BGE r5, r14, lpx
+        TBL r14, r3
+        LDI r1, 2
+        BGE r5, r1, lpf1
+        LDI r5, 0               ; (cut by the edge: from x 0)
+        SUB r2, r5, r10         ; (A + Bq q at x)
+        MUL r2, r2, r2, 0
+        MUL r4, r13, r13, 0
+        ADD r2, r2, r4
+        MUL r2, r2, r14, 16
+        LDI r4, 140
+        SUB r4, r3, r4
+        LDI r12, 228
+        BEQ r4, r0, lpb
+        LDI r12, 84
+        LDI r15, 1
+        BEQ r4, r15, lpb
+        LDI r12, -195
+lpb:    ADD r2, r2, r12
+lpf1:   LDI r4, 241664         ; (u = x - (cx & (CELL-1)), du 1: the lens where the ball is, to the pixel)
+        OR r4, r5, r4
+        OUT CL, r4
+        LDI r4, CELL-1
+        AND r4, r10, r4
+        SUB r4, r5, r4
+        SHL r4, r4, 8
+        BGE r4, r0, lpf2
+        LDI r1, 2*W*256          ; (into the wrap range: the mirrored 3840 px)
+        ADD r4, r4, r1
+lpf2:   OUT CL, r4
+        LDI r4, 1
+        SHL r4, r4, 16
+        OUT CL, r4
+        ADDI r9, r5, 2          ; (5 fields: the next 8 past it)
+        JMP lpt2
+lpt:    ADD r9, r5, r0
+lpt2:   OUT CL, r2              ; S
+        SUB r4, r5, r10
+        SHL r4, r4, 1
+        ADDI r4, r4, 1
+        MUL r4, r14, r4, 0      ; DS = Bq (2 dx + 1)
+        OUT CL, r4
+        ADDI r4, r3, 5
+        TBL r4, r4
+        OUT CL, r4              ; DDS
+lpx:    RET
+rnone:  LDI r1, 4095            ; (no ball on the line: empty lists -- else the last ones stay in force)
+        OUT FL, r1
+        OUT CL, r1
+        END
+line:   END                     ; (the lists: written by the ROW program)

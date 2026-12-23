@@ -1,0 +1,98 @@
+; Rows: parallax -- the screen in K bands, far (top) to near (bottom): band i shows the picture zoomed out by
+; K / (i + 1) about the centre and scrolling at (i + 1) / K of the speed, dimmer with distance -- the picture as
+; a layered landscape gliding past. The bands' columns per line through the column program (m14 / m15: pixel-
+; precise, smooth); one scroll accumulator wrapped at 2 x 1920 x 256 x K keeps every band seamless (mirrored).
+; P0 bands K (fixed while it shows)   P1 speed (px x 256 a frame, signed)   P2 fog   P13 music   P15 amount
+.rows
+.p 0 5
+.p 1 300
+.p 2 160
+.p 15 256
+.walk 0 3 8 0
+.walk 1 -960*W//1920 960*W//1920 8
+.walk 2 60 200 1
+frame:  LDI r14, 3
+        OUT FETCH, r14          ; (mirrored repeat: no seams where the edges meet)
+        LDI r14, 0
+        OUT CW, r14
+        OUT CH, r14             ; (the whole picture: no chamber)
+        LDI r14, 1
+        SHL r14, r14, 16
+        ST 14, r14              ; m14: the column scale handed to the column program (x 65536): 1
+        LDI r14, 0
+        ST 15, r14              ; m15: the column shift (px x 256): 0 -- set per line by programs that move columns
+        IN r2, P1
+        SHL r2, r2, 8
+        SAR r2, r2, 8
+        IN r3, P13
+        SHR r3, r3, 8
+        ADDI r3, r3, 256
+        MUL r2, r2, r3, 8       ; (the beat pushes)
+        LD r1, 0
+        ADD r1, r1, r2
+        IN r4, P0
+        LDI r5, 2*W
+        SHL r5, r5, 8
+        MUL r5, r5, r4, 0       ; 2 x 1920 x 256 x K
+        LDI r6, 0
+pw1:    BGE r1, r6, pw2
+        ADD r1, r1, r5
+        JMP pw1
+pw2:    BLT r1, r5, pw3
+        SUB r1, r1, r5
+        JMP pw2
+pw3:    ST 0, r1                ; m0: the scroll
+        END
+row:    IN r1, Y
+        SHR r1, r1, CL2         ; (the line's own row)
+        SHL r10, r1, 8
+        LDI r11, 0
+        LDI r13, 0
+        LDI r12, 1
+        SHL r12, r12, 16
+.use rowout
+line:   IN r1, Y
+        SHR r1, r1, CL2
+        IN r2, P0
+        MUL r3, r1, r2, 0
+        LDI r4, GH
+        DIV r3, r3, r4, 0
+        ADDI r3, r3, 1          ; i + 1
+        LDI r5, 1
+        SHL r5, r5, 16
+        MUL r12, r5, r2, 0
+        DIV r12, r12, r3, 0     ; du = K / (i + 1)
+        LD r4, 0
+        DIV r13, r4, r2, 0
+        MUL r13, r13, r3, 0     ; scroll / K x (i + 1) (exact at the wrap)
+        SUB r6, r5, r12
+        LDI r7, W//2
+        MUL r6, r6, r7, 8
+        ADD r13, r13, r6        ; zoomed about the centre
+        IN r9, P15              ; the columns, blended by the amount, to the column program
+        SUB r4, r12, r5
+        MUL r4, r4, r9, 8
+        ADD r4, r4, r5
+        ST 14, r4
+        MUL r4, r13, r9, 8
+        LDI r6, 2*W
+        SHL r6, r6, 8           ; one mirrored period (2 x W x 256): the shift handed over is reduced into
+        DIV r7, r4, r6, 0       ;  [-W, W) -- the engine wraps a column only once a pixel (and mirror
+        MUL r7, r7, r6, 0       ;  reflects a shifted one only once), so a start many periods out (the
+        SUB r4, r4, r7          ;  scroll x (i + 1), the zoom) would clamp to the edge: the bands would turn into
+        LDI r7, 0               ;  smeared lines one by one as the scroll grows
+        BGE r4, r7, pmod
+        ADD r4, r4, r6
+pmod:   LDI r7, W
+        SHL r7, r7, 8
+        BLT r4, r7, pm2
+        SUB r4, r4, r6
+pm2:    ST 15, r4
+        LDI r5, 256
+        IN r6, P2
+        SUB r6, r5, r6          ; the far band's light
+        SUB r7, r5, r6
+        MUL r7, r7, r3, 0
+        DIV r7, r7, r2, 0
+        ADD r5, r6, r7          ; up to 256 for the nearest
+.use light

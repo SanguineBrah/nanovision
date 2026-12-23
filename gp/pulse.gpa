@@ -1,0 +1,69 @@
+; Rows: pulse -- the picture thumps with the music: on each confident beat (P13) and each clear kick it squashes (rows: more of the
+; picture, vertically) and stretches sideways about the centre, then relaxes. Line- and pixel-precise (no
+; steps); motion only -- no brightness pulse (photosensitive safety).
+; P0 beat strength   P1 kick strength   P11 / P13 music   P15 amount
+.rows
+.p 0 3000
+.p 1 2000
+.p 15 256
+.walk 0 1500 6000 0
+.walk 1 0 4000 0
+frame:  LDI r14, 3
+        OUT FETCH, r14          ; (mirrored repeat: no seams where the edges meet)
+        LDI r14, 0
+        OUT CW, r14
+        OUT CH, r14             ; (the whole picture: no chamber)
+        IN r1, P13
+        SHR r1, r1, 8           ; the beat's pulse (0 .. 255)
+        IN r2, P0
+        MUL r1, r1, r2, 8
+        IN r3, P11
+        SHR r3, r3, 8           ; the kick (0 .. 255)
+        ADDI r3, r3, -64
+        LDI r5, 0
+        MAX r3, r3, r5          ; (only clear kicks: weak readings move nothing)
+        IN r4, P1
+        MUL r3, r3, r4, 8
+        ADD r1, r1, r3          ; q (x 65536)
+        LDI r5, 9000
+        MIN r1, r1, r5
+        IN r6, SAFE
+        LDI r7, 0
+        BEQ r6, r7, pfull
+        SAR r1, r1, 1           ; (reduced flash: half)
+pfull:  IN r8, P15
+        MUL r1, r1, r8, 8       ; x the amount
+        LDI r9, 1
+        SHL r9, r9, 16
+        ADD r10, r9, r1
+        ST 4, r10               ; m4: rows: 1 + q (more of the picture: squashed)
+        SAR r11, r1, 1
+        SUB r11, r9, r11
+        ST 14, r11              ; m14: columns 1 - q / 2 (stretched sideways)
+        SUB r12, r9, r11
+        LDI r13, W//2
+        MUL r12, r12, r13, 8
+        ST 15, r12              ; m15: about the centre
+        LDI r1, 256
+        ST 13, r1               ; m13: the line's light (for the column program)
+        OUT S0, r1
+        LDI r1, 0
+        OUT DS, r1
+        OUT DDS, r1
+        OUT U0, r1
+        OUT DVC, r1
+        LDI r1, 1
+        SHL r1, r1, 16
+        OUT DUC, r1
+        END
+row:    IN r1, Y
+        SHL r1, r1, 8-CL2
+        ADDI r1, r1, 128//CELL  ; the line (rows x 256)
+        LDI r2, GH//2
+        SHL r2, r2, 8
+        SUB r1, r1, r2
+        LD r3, 4
+        MUL r1, r1, r3, 16
+        ADD r1, r1, r2          ; c + (line - c)(1 + q)
+        OUT V0, r1
+        END

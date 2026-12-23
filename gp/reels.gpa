@@ -1,0 +1,85 @@
+; Rows: reels -- the screen in horizontal bands scrolling alternately left and right like slot-machine reels
+; turned on their side (pixel-smooth: the columns per line through the column program); the beat and the
+; music's tension push them; the reels' edges a little dimmer. One scroll, wrapped at the mirrored period
+; (2 x 1920 px): seamless.
+; P0 reels (fixed while it shows)   P1 speed (px x 256 a frame)   P10 / P13 music   P15 amount
+.rows
+.p 0 4
+.p 1 400
+.p 15 256
+.walk 0 2 7 0
+.walk 1 100*W//1920 900*W//1920 4
+frame:  LDI r14, 3
+        OUT FETCH, r14          ; (mirrored repeat: no seams where the edges meet)
+        LDI r14, 0
+        OUT CW, r14
+        OUT CH, r14             ; (the whole picture: no chamber)
+        IN r2, P1
+        IN r3, P13
+        SHR r3, r3, 9
+        ADDI r3, r3, 256        ; (the beat: up to x 1.5)
+        MUL r2, r2, r3, 8
+        IN r4, P10
+        ADDI r4, r4, 128        ; (tension: x 0.5 .. 1.5)
+        MUL r2, r2, r4, 8
+        LD r1, 0
+        ADD r1, r1, r2
+        LDI r5, 2*W
+        SHL r5, r5, 8
+        LDI r6, 0               ; (into 0 .. the period from below too: m0 is whatever the program before left:
+pr0:    BGE r1, r6, pr1         ;  a negative scroll must wrap too)
+        ADD r1, r1, r5
+        JMP pr0
+pr1:    BLT r1, r5, pr2
+        SUB r1, r1, r5
+        JMP pr1
+pr2:    ST 0, r1                ; m0: the scroll (px x 256)
+        LDI r1, 0
+        OUT U0, r1
+        OUT DVC, r1
+        LDI r1, 1
+        SHL r1, r1, 16
+        OUT DUC, r1
+        ST 14, r1
+        END
+row:    IN r1, Y
+        SHR r1, r1, CL2
+        SHL r1, r1, 8
+        OUT V0, r1              ; (plain rows)
+        END
+line:   IN r1, Y
+        IN r2, P0
+        MUL r3, r1, r2, 0
+        LDI r4, H
+        DIV r3, r3, r4, 0       ; the reel
+        LD r5, 0
+        LDI r6, 1
+        AND r6, r3, r6
+        LDI r7, 0
+        BEQ r6, r7, rfwd
+        SUB r5, r7, r5          ; (every other reel: the other way)
+rfwd:   IN r8, P15
+        MUL r5, r5, r8, 8
+        LDI r9, W
+        SHL r9, r9, 8           ; W x 256
+        SHL r10, r9, 1          ; the mirrored period
+        BLT r5, r9, rlo         ; the shift (within +-2W) into [-W, W): a mirror column program reflects a
+        SUB r5, r5, r10         ;  shifted column only once, so beyond that it clamps to the edge pixel
+rlo:    SUB r11, r7, r9
+        BGE r5, r11, rok
+        ADD r5, r5, r10
+rok:    ST 15, r5               ; m15: its shift
+        ADDI r9, r3, 1
+        MUL r9, r9, r4, 0
+        DIV r9, r9, r2, 0       ; the next reel's first line
+        SUB r9, r9, r1          ; lines to it
+        MUL r10, r3, r4, 0
+        DIV r10, r10, r2, 0
+        SUB r10, r1, r10        ; lines from this reel's first
+        MIN r9, r9, r10
+        LDI r5, 256
+        LDI r11, 4
+        BGE r9, r11, rlit
+        LDI r5, 190             ; (the reels' edges)
+rlit:
+.use light

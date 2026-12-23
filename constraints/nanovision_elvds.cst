@@ -1,0 +1,68 @@
+// Tang Nano 20K pin assignments
+
+IO_LOC "clk27" 4;
+IO_PORT "clk27" PULL_MODE=UP;
+
+// HDMI (emulated LVDS, LVCMOS33D: P,N)
+IO_LOC "tmds_clk_p"  33,34;
+IO_PORT "tmds_clk_p" IO_TYPE=LVCMOS33D PULL_MODE=NONE DRIVE=12 BANK_VCCIO=3.3;
+IO_LOC "tmds_d_p[0]" 35,36;
+IO_PORT "tmds_d_p[0]" IO_TYPE=LVCMOS33D PULL_MODE=NONE DRIVE=12 BANK_VCCIO=3.3;
+IO_LOC "tmds_d_p[1]" 37,38;
+IO_PORT "tmds_d_p[1]" IO_TYPE=LVCMOS33D PULL_MODE=NONE DRIVE=12 BANK_VCCIO=3.3;
+IO_LOC "tmds_d_p[2]" 39,40;
+IO_PORT "tmds_d_p[2]" IO_TYPE=LVCMOS33D PULL_MODE=NONE DRIVE=12 BANK_VCCIO=3.3;
+
+// On-board LEDs (active low), open-drain: 17 .. 20 also reach the LCD connector's resistive-touch pins
+IO_LOC "led[0]" 15;
+IO_LOC "led[1]" 16;
+IO_LOC "led[2]" 17;
+IO_LOC "led[3]" 18;
+IO_LOC "led[4]" 19;
+IO_LOC "led[5]" 20;
+IO_PORT "led[0]" IO_TYPE=LVCMOS33 PULL_MODE=UP DRIVE=8 OPEN_DRAIN=ON;
+IO_PORT "led[1]" IO_TYPE=LVCMOS33 PULL_MODE=UP DRIVE=8 OPEN_DRAIN=ON;
+IO_PORT "led[2]" IO_TYPE=LVCMOS33 PULL_MODE=UP DRIVE=8 OPEN_DRAIN=ON;
+IO_PORT "led[3]" IO_TYPE=LVCMOS33 PULL_MODE=UP DRIVE=8 OPEN_DRAIN=ON;
+IO_PORT "led[4]" IO_TYPE=LVCMOS33 PULL_MODE=UP DRIVE=8 OPEN_DRAIN=ON;
+IO_PORT "led[5]" IO_TYPE=LVCMOS33 PULL_MODE=UP DRIVE=8 OPEN_DRAIN=ON;
+
+// HDMI hot-plug detect and the BL616 USB serial port (control link) -- see schematic
+IO_LOC "hdmi_hpd" 26;
+IO_PORT "hdmi_hpd" IO_TYPE=LVCMOS33 PULL_MODE=DOWN;
+IO_LOC "uart_tx" 69;
+IO_PORT "uart_tx" IO_TYPE=LVCMOS33 PULL_MODE=UP DRIVE=8;
+IO_LOC "uart_rx" 70;
+IO_PORT "uart_rx" IO_TYPE=LVCMOS33 PULL_MODE=UP;
+// control panel (planned, not yet implemented; provisional pins; panel.v listens but nothing uses it yet):
+// 3.3 V UART on J6 pins 1 / 2, 115200 8N1. 73 and 74 also reach BL616 GPIOs (HSPI_D2 / D3), which the brain
+// leaves as inputs: they are the only header pins free in both builds
+// The pull-up keeps an unconnected input idle (no stray bytes).
+IO_LOC "panel_rx" 73;
+IO_PORT "panel_rx" IO_TYPE=LVCMOS33 PULL_MODE=UP;
+IO_LOC "panel_tx" 74;
+IO_PORT "panel_tx" IO_TYPE=LVCMOS33 PULL_MODE=UP DRIVE=8;
+
+// PCM1808 audio ADC -- the same wiring in every build (HDMI and LCD; wiki: Hardware), on header J5,
+// over the on-board MAX98357A amp's I2S inputs with the amp held in shutdown (amp_sd low):
+//   SCKI 80 (J5 pin 4, SDIO_D2: a microSD card left in never gets a clock, sd_clk held low)
+//   BCK 56 (J5 pin 7), DOUT 54 (J5 pin 8, pulled down: unplugged = silence), LRCK 55 (J5 pin 11)
+IO_LOC "audio_sck" 80;
+IO_PORT "audio_sck" IO_TYPE=LVCMOS33 PULL_MODE=NONE DRIVE=8;
+IO_LOC "audio_bck" 56;
+IO_PORT "audio_bck" IO_TYPE=LVCMOS33 PULL_MODE=NONE DRIVE=8;
+IO_LOC "audio_lrck" 55;
+IO_PORT "audio_lrck" IO_TYPE=LVCMOS33 PULL_MODE=NONE DRIVE=8;
+IO_LOC "audio_dout" 54;
+IO_PORT "audio_dout" IO_TYPE=LVCMOS33 PULL_MODE=DOWN;
+IO_LOC "amp_sd" 51;
+IO_PORT "amp_sd" IO_TYPE=LVCMOS33 PULL_MODE=DOWN DRIVE=8;
+IO_LOC "sd_clk" 83;
+IO_PORT "sd_clk" IO_TYPE=LVCMOS33 PULL_MODE=DOWN DRIVE=8;
+
+// The full-flash jumper: FPGA 85 (J6 pin 4; an SD card data line, otherwise unused -- the card idles with its
+// clock held low, so it only listens) -- a wire to GND (J5 pin 15 or J6 pin 20) turns the automatic reduced-flash
+// mode off (top.v). Pulled up: open, floating or a card in = reduced flash. (Not 79: the on-board WS2812's
+// data input holds that pin low, which would read as a fitted jumper.)
+IO_LOC "full_flash_n" 85;
+IO_PORT "full_flash_n" IO_TYPE=LVCMOS33 PULL_MODE=UP;

@@ -1,0 +1,259 @@
+; Rows: water in perspective. Rows below the axis show
+; the rows above, mirrored (2A - P, bounced at the edges), as a water plane receding to the horizon at the axis:
+; - the ripple's phase goes as 1 / depth below the surface (u, 0 at the surface .. 256 at the bottom edge), so equal
+;   waves on the plane crowd and shrink toward the horizon; near the viewer their height is P2 x u / 256, and
+;   everywhere at most twice the local wavelength / 2 pi -- mild folds, never shreds (the ripple fades out
+;   toward the horizon by itself, as far water does);
+; - the reflection also wiggles sideways (a per-line column shift handed to the column program, m15): the same
+;   perspective, its own phase, P7 px near the viewer, capped so neighbouring lines part by at most 4 px (as the
+;   ripple cap) -- posts and edges break into wavy lines as real reflections do;
+; - Fresnel light: the reflection full at the surface (grazing: a mirror), dimming to P5 at the bottom (looking
+;   down into the water), and a soft sheen just under the waterline;
+; - the cross ripple (step 2, the fetch list): the reflection's rows also wave ALONG each line -- a smooth wave of
+;   parabolic halves (the list reloads the fetch's slope DV and its change DDV at each crossing), its half
+;   wavelength P6 cells and slope P1 (<= 120) near the viewer, both shrinking toward the horizon, its phase going as
+;   1 / depth (P4) and travelling (P14): crests run across the water at a slant and bend with the perspective,
+;   crossing the rows' ripple -- a 2-D field. Slope at most 0.47 rows a cell (neighbouring columns stay
+;   together), the half wavelength at least GW / 16 cells (the line's clocks: far waves flatten rather than
+;   narrow).
+; Always below, the axis held to 40 .. 80 % of the height: never water at the top.
+; Amount: the axis glides in from the bottom edge (nothing reflected) to its place.
+; P0 axis (row)   P1 the cross ripple's slope near the viewer (rows x 256 a cell; 0: none)   P2 ripple near the
+; viewer (rows x 256)   P3 waves: the near wavelength is 4096 / P3 of the water's height   P4 the cross ripple's
+; waves in depth (as P3)   P5 the near light (256 = 1)   P6 the cross ripple's half wavelength near the viewer
+; (cells)   P7 the sideways wiggle near the viewer (px)   P14 the cross ripple's speed   P15 amount
+; (P8 .. P13: the brain's music inputs, not ours; the ripple's speed 1500 a frame and the sheen 40 fixed)
+; m0 ripple phase   m1 the axis now (rows x 256)   m2 the water's height (rows, >= 1)   m3 the wiggle's phase
+; m4 the cross ripple's phase   m5, m6 the ripple's and the wiggle's cap factors   m7, m8 the cross ripple's KK
+.rows
+.p 0 135
+.p 2 512
+.p 3 14000
+.p 5 192
+.p 7 40
+.p 1 100
+.p 4 9000
+.p 6 60
+.p 14 -900
+.p 15 256
+frame:  LDI r14, 3
+        OUT FETCH, r14          ; (mirrored repeat: no seams where the edges meet)
+        LDI r14, 0
+        OUT CW, r14
+        OUT CH, r14             ; (the whole picture: no chamber)
+        LDI r14, 1
+        SHL r14, r14, 16
+        ST 14, r14              ; m14: the column scale handed to the column program (x 65536): 1
+        LDI r14, 0
+        ST 15, r14              ; m15: the column shift (px x 256): 0
+        LD r1, 0
+        LDI r2, 1500
+        ADD r1, r1, r2
+        ST 0, r1                ; m0: ripple phase (1500 a frame)
+        LD r1, 3
+        SAR r2, r2, 1
+        SUB r1, r1, r2
+        ST 3, r1                ; m3: the wiggle's phase (half the speed, the other way)
+        LD r1, 4
+        IN r2, P14
+        ADD r1, r1, r2
+        ST 4, r1                ; m4: the cross ripple's phase
+        LDI r4, GH             ; the edge the axis glides from: the bottom
+        IN r5, P0
+        LDI r3, GH*2//5
+        MAX r5, r5, r3
+        LDI r3, GH*4//5
+        MIN r5, r5, r3          ; (the surface within 40 .. 80 % of the height)
+        SUB r5, r5, r4
+        IN r6, P15
+        MUL r5, r5, r6, 0
+        SHL r4, r4, 8
+        ADD r5, r5, r4
+        ST 1, r5                ; m1: the axis now (rows x 256: it glides line-smooth)
+        SHR r5, r5, 8
+        LDI r4, GH
+        SUB r4, r4, r5
+        LDI r3, 1
+        MAX r4, r4, r3
+        ST 2, r4                ; m2: the water's height (rows)
+        IN r10, P3
+        LDI r3, 256
+        MAX r10, r10, r3        ; (P3 >= 256: the caps below stay in range)
+        LDI r3, 20
+        MUL r5, r4, r3, 0
+        DIV r5, r5, r10, 8
+        ST 5, r5                ; m5: the ripple's cap factor, 20 Dfull / P3 (x 256)
+        LDI r3, 163*CELL//4     ; (Dfull in rows: CELL lines each)
+        MUL r5, r4, r3, 0
+        DIV r5, r5, r10, 8
+        ST 6, r5                ; m6: the wiggle's cap factor, 163 Dfull / P3 (x 256)
+        IN r5, P1
+        LDI r3, GW//16
+        DIV r6, r5, r3, 9
+        ST 7, r6                ; m7: the cross ripple's KK a unit of u where h is held at GW / 16: (P1 << 9) / h
+        IN r3, P6
+        LDI r6, 1
+        MAX r3, r3, r6
+        DIV r5, r5, r3, 17
+        ST 8, r5                ; m8: its KK elsewhere, (P1 << 17) / P6 (h and S both go as u: a constant)
+        LDI r1, 0
+        OUT U0, r1
+        OUT DVC, r1
+        LDI r1, 1
+        SHL r1, r1, 16
+        OUT DUC, r1
+        END
+row:    IN r9, Y
+        SHR r1, r9, CL2         ; (the line's own row: plain)
+        SHL r8, r9, 8-CL2
+        ADDI r8, r8, 128//CELL        ; P: the line (rows x 256)
+        LD r2, 1
+        BGE r2, r8, qplain      ; reflected below the axis only
+        SUB r6, r8, r2          ; the depth below the surface (rows x 256)
+        LD r7, 2
+        DIV r6, r6, r7, 0       ; u: 0 at the surface .. 256 at the bottom edge
+        LDI r7, 1
+        MAX r6, r6, r7
+        IN r10, P3
+        MAX r10, r10, r7        ; (P3 >= 1)
+        SHL r11, r10, 8
+        DIV r11, r11, r6, 0
+        SHL r11, r11, 4         ; the phase: (P3 << 12) / u -- crowding toward the horizon
+        LD r7, 0
+        ADD r11, r11, r7        ; (+ the travel)
+        SIN r11, r11
+        IN r12, P2
+        MUL r12, r12, r6, 8     ; the height near the viewer: P2 x u / 256
+        MUL r13, r6, r6, 2      ; capped at the local wavelength / 2 pi (mild folds only):
+        LD r7, 5                ;  wavelength u^2 Dfull / (16 P3) rows -> cap 2 x 10 (u^2 / 4) Dfull / P3 (x 256)
+        MUL r13, r13, r7, 8     ;  (m5: the frame's 20 Dfull / P3)
+        MIN r12, r12, r13
+        MUL r11, r11, r12, 15   ; the ripple (rows x 256)
+        IN r13, P1              ; the cross ripple (the fetch list):
+        MUL r13, r13, r6, 0     ;  S: the slope at a crossing, P1 u (rows x 65536 a cell; P1 <= 120: <= 0.47 rows)
+        LDI r7, 256
+        BLT r13, r7, qnox       ;  (none: an empty list)
+        IN r9, P6
+        MUL r9, r9, r6, 8       ;  h: the half wavelength (cells), P6 u / 256
+        LDI r7, GW//16
+        MAX r9, r9, r7          ;  (>= GW / 16: the line's clocks -- far waves flatten instead)
+        LD r14, 7
+        MUL r14, r14, r6, 0
+        LD r7, 8
+        MIN r14, r14, r7        ;  KK = 2 S / h: the slope's change a cell (rows x 2^24; m7, m8: the frame's)
+        LDI r7, 0
+        SUB r14, r7, r14        ;  (a rising half: DDV -KK)
+        IN r15, P4
+        DIV r15, r15, r6, 8
+        SHL r15, r15, 4         ;  the phase: (P4 << 12) / u, crowding toward the horizon
+        LD r7, 4
+        ADD r15, r15, r7        ;  (+ the travel)
+        LDI r7, 65535
+        AND r15, r15, r7        ;  (one cycle: 16 bits)
+        ADD r12, r9, r9
+        MUL r15, r15, r12, 16   ;  the place in the wave at cell 0 (0 .. 2h)
+        BLT r15, r9, qx2        ;  a rising half (+), or a falling one:
+        SUB r15, r15, r9
+        LDI r7, 0
+        SUB r13, r7, r13
+        SUB r14, r7, r14
+qx2:    MUL r3, r14, r15, 8     ;  t: cells into the half; the slope there, sS - sKK t:
+        ADD r3, r13, r3
+        OUT DVC, r3             ;  the fetch's slope at cell 0
+        ADD r4, r13, r3
+        MUL r4, r4, r15, 9      ;  the height there: t (sS + the slope) / 2 (rows x 256)
+        ADD r11, r11, r4        ;  (added to the row's V: the line starts on the wave)
+        SUB r1, r9, r15         ;  the next crossing: cell h - t (1 .. h)
+        LDI r5, 32<<12          ;  the entries' header: DDV reloaded (DV runs on: a whole wave cancels its rounding)
+        LDI r7, 0
+        SUB r10, r7, r14        ;  (the other half's DDV)
+        LDI r7, 1
+        BEQ r1, r7, qx3         ;  (the crossing at cell 1: no separate start)
+        ADDI r12, r5, 1
+        OUT FL, r12
+        OUT FL, r14             ;  cell 1: this half's DDV
+qx3:    ADD r1, r5, r1          ;  the crossing's header (x in its low bits: stepped by h)
+        LDI r7, GW
+        ADD r7, r5, r7          ;  (the line's end, as a header)
+qxl:    BGE r1, r7, qv0         ;  each crossing: the slope's change turns over (two a pass)
+        OUT FL, r1
+        OUT FL, r10
+        ADD r1, r1, r9
+        BGE r1, r7, qv0
+        OUT FL, r1
+        OUT FL, r14
+        ADD r1, r1, r9
+        JMP qxl
+qnox:   LDI r12, 4095
+        OUT FL, r12             ; (an empty list: else the last stays in force)
+        LDI r12, 0
+        OUT DVC, r12
+qv0:    ADD r5, r2, r2
+        SUB r5, r5, r8          ; 2A - P (x 256)
+        ADD r5, r5, r11
+        LDI r7, 0
+        BGE r5, r7, qb1
+        LDI r7, -256
+        SUB r5, r7, r5          ; (bounced at the top)
+qb1:    LDI r7, GH
+        SHL r7, r7, 8
+        BLT r5, r7, qout
+        ADD r7, r7, r7
+        ADDI r7, r7, -256
+        SUB r5, r7, r5          ; (bounced at the bottom)
+qout:   OUT V0, r5
+        END
+qplain: SHL r1, r1, 8
+        OUT V0, r1
+        LDI r1, 4095
+        OUT FL, r1              ; (an empty list)
+        LDI r1, 0
+        OUT DVC, r1
+        END
+line:   IN r1, Y
+        SHL r1, r1, 8-CL2
+        ADDI r1, r1, 128//CELL  ; the line (rows x 256)
+        LD r2, 1
+        LDI r5, 256
+        LDI r4, 0
+        ST 15, r4               ; m15: no shift above the surface
+        BGE r2, r1, qlout       ; (above the surface: plain light)
+        SUB r3, r1, r2
+        LD r4, 2
+        DIV r3, r3, r4, 0       ; u
+        LDI r4, 256
+        MIN r3, r3, r4
+        IN r6, P5
+        SUB r6, r4, r6          ; 256 - P5
+        MUL r6, r6, r3, 8
+        SUB r5, r4, r6          ; Fresnel: 256 at the surface .. P5 at the bottom edge
+        LDI r7, 1               ; the sideways wiggle (px x 256 -> m15):
+        MAX r10, r3, r7         ;  u >= 1
+        IN r11, P3
+        MAX r11, r11, r7
+        SHL r12, r11, 7
+        DIV r12, r12, r10, 0
+        SHL r12, r12, 5         ;  phase (P3 << 12) / u, as the ripple (its own travel, m3)
+        LD r7, 3
+        ADD r12, r12, r7
+        SIN r12, r12
+        IN r13, P7
+        MUL r13, r13, r10, 0    ;  P7 x u (px x 256: near the viewer P7 px)
+        MUL r9, r10, r10, 2     ;  cap: 4 px a line x wavelength / 2 pi = 163 (u^2 / 4) Dfull / P3 (x 256)
+        LD r7, 6
+        MUL r9, r9, r7, 8       ;  (m6: the frame's 163 Dfull / P3)
+        MIN r13, r13, r9
+        MUL r12, r12, r13, 15
+        ST 15, r12              ; m15: the wiggle, to the column program
+        LDI r7, 32
+        BGE r3, r7, qlout       ; the sheen: + 40 (1 - u / 32) just under the waterline
+        SUB r7, r7, r3
+        LDI r8, 40
+        MUL r8, r8, r7, 5
+        ADD r5, r5, r8
+qlout:  ST 13, r5               ; m13: the line's light (for the column program)
+        OUT S0, r5
+        LDI r4, 0
+        OUT DS, r4
+        OUT DDS, r4
+        END

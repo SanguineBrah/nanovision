@@ -1,0 +1,76 @@
+; Columns: wavy glass -- every line's pixel spacing swells and shrinks with a wave down the screen, and bends
+; (second order) across the line: the picture as if seen through rippled glass or heat haze. The beat swells it.
+; P16 swell (/ 65536)   P17 wavelength (phase a line)   P18 speed   P19 bend   P13 music   P31 amount
+.p 16 5000
+.p 17 160*1080//H
+.p 18 400
+.p 19 120
+.p 31 256
+.walk 16 0 12000 40
+.walk 17 20*1080//H 600*1080//H 2
+.walk 18 -1200 1200 10
+.walk 19 0 400 2
+frame:  LD r1, 16
+        IN r2, P18
+        SHL r2, r2, 8
+        SAR r2, r2, 8
+        ADD r1, r1, r2
+        ST 16, r1               ; m16: the wave's phase
+        IN r3, P13
+        SHR r3, r3, 8
+        ADDI r3, r3, 256
+        IN r4, P31
+        MUL r3, r3, r4, 8
+        ST 17, r3               ; m17: the beat's swell x the amount (x 256)
+        IN r4, P16
+        MUL r4, r4, r3, 8       ; the swell, beat and amount in (/ 65536)
+        LDI r5, (4*65536*65536*7//(22*1920))>>9   ; (W 1920: the same share of the screen on the LCD)
+        SHL r5, r5, 9
+        IN r6, P17
+        DIV r5, r5, r6, 0       ; capped so neighbouring lines part by at most 4 px (a cell) at the edges:
+        MIN r4, r4, r5          ;  W/2 x swell x 2 pi P17 / 65536 <= 4 (a short wave at full swell shreds
+        ST 18, r4               ;  the picture into rows) -- m18: the swell
+        LDI r1, 0
+        OUT SHIFT, r1
+        LDI r1, W
+        OUT PERIOD, r1
+        LDI r1, 2
+        OUT FOLD, r1            ; a mirrored repeat (as cols_plain): columns past the edges mirror, never smear
+        END
+line:   IN r1, Y
+        IN r2, P17
+        MUL r2, r1, r2, 0
+        LD r3, 16
+        ADD r2, r2, r3
+        SIN r4, r2
+        LD r6, 17
+        LD r7, 18
+        MUL r4, r4, r7, 15      ; x the capped swell
+        LDI r5, 1
+        SHL r5, r5, 16
+        ADD r4, r4, r5          ; du
+        LD r11, 14
+        MUL r4, r4, r11, 16     ; (x the row program's column scale)
+        OUT DU, r4
+        ADDI r2, r2, -16384         ; (a quarter turn back: the SIN gives -cos)
+        SIN r8, r2
+        IN r7, P19
+        MUL r8, r8, r7, 15
+        MUL r8, r8, r6, 8
+        OUT DDU, r8             ; the bend
+        LDI r9, W//2
+        MUL r10, r9, r4, 8
+        MUL r9, r9, r11, 8      ; (centred in the row program's own map: m15 + m14 (W/2 - W/2 du_wavy) -- with
+        SUB r9, r9, r10         ;  W/2 alone a row program's zoom would push the picture sideways, on every beat)
+        LD r11, 15
+        ADD r9, r9, r11         ; (+ its shift)
+        LDI r12, 2*W
+        SHL r12, r12, 8         ; one mirrored period: the start reduced into [0, period) (the engine
+        DIV r13, r9, r12, 0     ;  wraps once a pixel; a zoomed-out row program's start lies periods out)
+        MUL r13, r13, r12, 0
+        SUB r9, r9, r13
+        LDI r13, 0
+        BGE r9, r13, wmod
+        ADD r9, r9, r12
+wmod:   OUT START, r9           ; centred
+        END

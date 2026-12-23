@@ -1,0 +1,801 @@
+; Rows: drops -- raindrops on a window. Up to 12
+; drops (the program's own table, OUT TP / TW): a slow drizzle adds them anywhere on the glass (4 .. 45 px,
+; mostly small); the still ones grow; one past its breakaway size (28 .. 44 px: wetter and drier patches of glass)
+; slides -- stick-slip: it hesitates on dry patches, wanders sideways, is drawn toward drops below it, leaves mass and
+; beads behind until it is too small and stops again -- stretched by its speed into a teardrop, its tail back along
+; its path (leaning with its sideways motion) and round to the end (surface tension: never a point; a springy
+; stretch: it settles with a wobble); touching ones merge (mass kept, half the momentum, no sideways motion; the joined
+; drop snaps round, wobbles and, bigger, runs off). Each is a
+; small 2-D lens on the fetch list: the picture behind it pulled toward the drop's centre past it (k > 1: flipped
+; both ways, wide angle -- k = a (1 + m), m P1), a dark rim on the column list (the light handed back between;
+; written by the ROW program -- the LINE program writes none, so it stays in force for the line). A line draws the
+; drops of its 16-line band, 3 at most (~1650 clocks: it pairs with cols_plain only, host_gp.SOLO_ROWS) -- and no band
+; ever holds a 4th: the frame keeps each band's count, and a change that would bring one (a drop sliding or growing
+; into a full band, a merge, a new drop or bead) does not happen -- the drop holds as it was, drawn as it was, a
+; little drier (smaller, still: tried again from there next frame), the drops stay apart until there is room to join,
+; a new one is not made. (So no drop is ever cut.)
+; Table: 0 .. 63 sqrt(1 - t^2) (x 256); drop i at 64 + 9 i {0 x (px x 16, its head's centre), 1 y (lines x 16),
+; 2 r (x 16, 0 = none), 3 v (lines x 16 a frame, bits 0 .. 11; an empty slot 0) | u (sideways, x 16 a frame, bits
+; 12 .. 23 signed), 4 its stretch's rate (bits 0 .. 11 signed) | e (bits 12 .. 23 signed; x 256: rx = r (1 - e),
+; ry = r (1 + e)), 5 ry below | ry above (the tail) (x 16, 12 bits each), 6 k yc (rows x 256), 7 rx (px, bits
+; 0 .. 7) | the taper rx T (px, 8 .. 15) | S (the tail's lean, px at its end, 16 .. 23 signed), 8 its bands: the top
+; | the bottom + 1 << 8 (0: none -- an empty slot's)}; 172 .. 183 the order by x (the slots; kept from frame to frame,
+; so the sort finds it nearly in order); 184 .. each 16-line band's drops by x (their slots, 8 bits each, 0 the end
+; -- in the frame: the counts, kept by shifting a byte out / a 1 in, so the lists hold them at the frame's start: room
+; while nothing in the top byte); 255 the mark 0x2A5C (else the table is another program's: the drops clear). m0 the line's row (x 256; in the frame: a merge's j's place), m1 .. m3 the list headers (7, 8,
+; 64 << 12), m4 1 - k (x 256), m6 the fetch's rows' wrap range, m9 du inside (m1 .. m5, m9: the frame's scratch -- the
+; row's values written at its end), m7 the drops still to add, m8 a bead to put / a merge's i, m10 k, m11 the rim's
+; light, m12 the random state (an LCG: RAND steps one bit a read, so two reads in a row are correlated -- the
+; drizzle's test then its x would put every drizzle drop in the left half), m13 1 (x 65536). The frame (~42000 clocks,
+; 6800 instructions at most of the 44000 / 8191: tools/check_gp_progs.py's stress) puts a drop's bands first and its
+; shape only once they fit, sweeps the merges along the order by x, steers a sliding drop every other frame (by its
+; slot's parity, twice the pull). Drops stay whole on the screen. Program: with cols_plain, within a word of the 768-word limit.
+; P1 wide angle m (x 256)   P2 drizzle (a drop when 16 random bits < P2: 2048, 1 in 32 frames)   P15 amount
+.rows
+.p 1 410
+.p 2 2048
+.p 15 256
+.walk 1 300 600 0
+.table 0 256 256 256 256 255 255 255 254 254 253 253 252 251 251 250 249
+.table 16 248 247 246 244 243 242 240 239 237 236 234 232 230 228 226 224
+.table 32 222 219 217 214 212 209 206 203 200 197 193 190 186 182 178 174
+.table 48 169 165 160 155 149 143 137 131 124 116 108 99 89 77 63 45
+frame:  LDI r14, 3
+        OUT FETCH, r14          ; (mirrored repeat; line mode)
+        LDI r0, 0
+        OUT CW, r0
+        OUT CH, r0
+        LDI r14, 1
+        SHL r14, r14, 16
+        ST 14, r14              ; m14: the column scale handed on: 1
+        ST 13, r14              ; m13: 1 (x 65536)
+        ST 15, r0               ; m15: the column shift: 0
+        LDI r1, 256
+        OUT S0, r1
+        OUT DS, r0
+        OUT DDS, r0
+        OUT U0, r0
+        OUT DVC, r0
+        OUT DUC, r14
+        IN r15, P15             ; (amount 0: the drops hold, none added -- the rows draw none)
+        LDI r2, 255
+        TBL r1, r2
+        LDI r3, 0x2A5C
+        BEQ r1, r3, fok         ; (table 255 not the mark: the table is another program's --
+        OUT TP, r2              ; no drops yet: 64 .. 171 cleared, the order the slots)
+        OUT TW, r3
+        LDI r2, 64
+        OUT TP, r2
+        LDI r2, 108
+fclr:   OUT TW, r0
+        ADDI r2, r2, -1
+        BNE r2, r0, fclr
+        LDI r1, 172  ; (the slots' end; the bands: rebuilt at the frame's end)
+        LDI r2, 64
+fco:    OUT TW, r2
+        ADDI r2, r2, 9
+        BLT r2, r1, fco
+        ST 7, r0
+fok:    BNE r15, r0, fgo
+        END
+fgo:    IN r1, P1                ; once a frame: the lens k = a (1 + m) (x 256) (the row's values from it: at the end)
+        ADDI r1, r1, 256
+        MUL r1, r1, r15, 8
+        ST 10, r1               ; m10: k
+        LDI r1, 110
+        MUL r1, r1, r15, 8
+        LDI r2, 256
+        SUB r1, r2, r1
+        ST 11, r1               ; m11: the rim's light, 256 - 110 a
+        ; each drop: still ones grow; one past the slide threshold (hysteresis: a moving one keeps going down to a
+        ; smaller size) runs toward a speed set by its size, hesitates now and then, wanders sideways, leaves mass and
+        ; beads behind; its stretch e springs toward one set by its speed; gone when its tail is below the screen.
+        ; Saved, moved, put: if that would bring a 4th drop into a band it stays as it was (a sliding drop holds, a
+        ; still one does not grow) -- tried again next frame
+        LDI r7, 172  ; (r7: the slots' end)
+        LDI r6, 64
+fdrop:  ADDI r1, r6, 2
+        TBL r3, r1              ; r
+        BEQ r3, r0, fnext
+        ADD r15, r6, r0
+        CALL sav                ; (m1 .. m5; r2 y, r3 r, r5 v u)
+        ST 8, r0                ; (m8: a bead to put, none yet)
+        SHL r4, r5, 12
+        SHR r4, r4, 12          ; v
+        SAR r8, r5, 12          ; u
+        TBL r1, r6              ; (the glass: wetter and drier patches -- 0 .. 16 px more to break loose)
+        XOR r1, r1, r2
+        SHR r1, r1, 3
+        LDI r5, 255
+        AND r1, r1, r5
+        ADDI r1, r1, 448*H//1080 ; (28 px and up: a still drop breaks loose)
+        BEQ r4, r0, fthr
+        ADDI r1, r1, -(96*H//1080)  ; (22 px: a moving one stops)
+fthr:   LDI r5, (H-64*H//1080)*16   ; (at the bottom edge it never stops: the frame draws it off)
+        BLT r2, r5, fth2
+        LDI r1, 0
+fth2:   BLT r3, r1, fstill
+        SUB r5, r3, r1          ; sliding: toward vt = (r - threshold) / 4 + vmin, at most vmax
+        SAR r5, r5, 2
+        ADDI r5, r5, 8*H//1080
+        LDI r1, 128*H//1080
+        MIN r5, r5, r1
+        SUB r5, r5, r4
+        SAR r5, r5, 3
+        ADD r4, r4, r5
+        ADDI r4, r4, 1
+        CALL rnd
+        SHR r1, r14, 11         ; (1 in 32)
+        BNE r1, r0, fslip
+        SAR r4, r4, 2           ; (a dry patch: it hesitates)
+        ADDI r4, r4, 1
+fslip:  SHR r1, r14, 5          ; sideways: a random kick scaled by the speed, u fading
+        LDI r5, 31
+        AND r1, r1, r5
+        ADDI r1, r1, -16
+        MUL r1, r1, r4, 5
+        ADD r8, r8, r1
+        SAR r1, r8, 3
+        SUB r8, r8, r1
+        SAR r1, r4, 4
+        SUB r3, r3, r1          ; (mass left on the glass)
+        ADDI r3, r3, -1
+        SHR r1, r14, 10         ; a bead left behind (1 in 16 frames, when fast)?
+        LDI r5, 15
+        AND r1, r1, r5
+        BNE r1, r0, fmove
+        LDI r1, 24*H//1080
+        BLT r4, r1, fmove
+        LDI r9, 64
+fbs:    ADDI r1, r9, 2
+        TBL r1, r1
+        BEQ r1, r0, fbead
+        ADDI r9, r9, 9
+        BLT r9, r7, fbs
+        JMP fmove
+fbead:  SHR r10, r3, 2          ; (a quarter of the radius; the drop gives up a sixteenth)
+        SHR r1, r3, 4
+        SUB r3, r3, r1
+        ADDI r1, r6, 5
+        TBL r1, r1
+        SHR r1, r1, 12          ; (just above the tail)
+        SUB r11, r2, r1
+        SUB r11, r11, r10
+        ADDI r11, r11, -32
+        BLT r11, r0, fmove
+        TBL r1, r6
+        OUT TP, r9
+        OUT TW, r1
+        OUT TW, r11
+        OUT TW, r10
+        OUT TW, r0
+        OUT TW, r0
+        ST 8, r9                ; (put after its parent)
+        JMP fmove
+fstill: SAR r1, r4, 2           ; still (or stopping): slows, grows
+        ADDI r1, r1, 1
+        SUB r4, r4, r1
+        MAX r4, r4, r0
+        LDI r8, 0
+        ADDI r3, r3, 1
+fmove:  ADD r2, r2, r4          ; y += v, x += u
+        TBL r1, r6
+        ADD r1, r1, r8
+        SHR r5, r4, 1           ; the stretch's target (v / 2, 1/4 at most); a damped spring
+        LDI r9, 64
+        MIN r5, r5, r9
+        ADDI r9, r6, 4
+        TBL r10, r9
+        SHL r11, r10, 12
+        SAR r11, r11, 12        ; its rate
+        SAR r10, r10, 12        ; e
+        SUB r5, r5, r10
+        SAR r5, r5, 3
+        ADD r11, r11, r5
+        SAR r5, r11, 3
+        SUB r11, r11, r5
+        ADD r10, r10, r11
+        LDI r5, -96
+        MAX r10, r10, r5
+        LDI r5, 128
+        MIN r10, r10, r5
+        ADDI r5, r6, 5          ; gone: the tail below the screen
+        TBL r5, r5
+        SHR r5, r5, 12
+        SUB r5, r2, r5
+        LDI r9, H*16
+        BLT r5, r9, fkeep
+        LDI r3, 0
+        LDI r4, 0               ; (an empty slot: still)
+fkeep:  OUT TP, r6
+        OUT TW, r1
+        OUT TW, r2
+        OUT TW, r3
+        SHL r8, r8, 12
+        ADD r8, r8, r4
+        OUT TW, r8
+        SHL r10, r10, 12
+        SHL r11, r11, 12
+        SHR r11, r11, 12
+        ADD r10, r10, r11
+        OUT TW, r10
+        LDI r13, 0
+        CALL pu0
+        LD r1, 8
+        BEQ r1, r0, fnext
+        ADD r15, r6, r0         ; the bead
+        ADD r6, r1, r0
+        CALL nw
+        ADD r6, r15, r0
+fnext:  ADDI r6, r6, 9
+        BLT r6, r7, fdrop
+        ; steering: a sliding drop drifts toward the drops below it within reach (up to 600 lines down, 4 x the two
+        ; widths across: the wet glass between draws them together -- the merges come of it)
+        LDI r10, 255
+        LDI r11, 172
+        LDI r12, 9600*H//1080
+        LDI r13, 16
+        IN r14, FRAME           ; (each every other frame, by its slot's parity: twice the pull)
+        LDI r6, 64
+fti:    XOR r1, r6, r14
+        SHL r1, r1, 23
+        BNE r1, r0, ftin
+        ADDI r1, r6, 3
+        TBL r1, r1
+        SHL r1, r1, 12
+        BEQ r1, r0, ftin        ; (sliding ones only; an empty slot is still)
+        ADDI r1, r6, 1
+        TBL r2, r1              ; y_i
+        TBL r4, r6              ; x_i
+        ADDI r1, r6, 7
+        TBL r3, r1
+        AND r3, r3, r10         ; rx_i
+        LDI r7, 0               ; (the pull)
+        LDI r8, 64
+ftj:    ADDI r1, r8, 1
+        TBL r5, r1
+        SUB r5, r5, r2          ; dy (j below: +)
+        BLT r5, r0, ftjn
+        BGE r5, r12, ftjn       ; (600 lines)
+        TBL r5, r8
+        SUB r5, r5, r4          ; dx
+        ABS r9, r5
+        ADDI r1, r8, 7
+        TBL r1, r1
+        AND r1, r1, r10
+        ADD r1, r1, r3
+        SHL r1, r1, 6           ; (4 x the widths, x 16)
+        BGE r9, r1, ftjn
+        ADDI r1, r8, 2          ; (itself: dx 0, under it already)
+        TBL r1, r1
+        BEQ r1, r0, ftjn
+        BLT r9, r13, ftjn       ; (under it already: 1 px)
+        ADDI r7, r7, 4
+        BGE r5, r0, ftjn
+        ADDI r7, r7, -8
+ftjn:   ADDI r8, r8, 9
+        BLT r8, r11, ftj
+        ADDI r1, r6, 3          ; (u += the pull: u is the word's top 12 bits)
+        TBL r5, r1
+        SHL r7, r7, 12
+        ADD r5, r5, r7
+        OUT TP, r1
+        OUT TW, r5
+ftin:   ADDI r6, r6, 9
+        BLT r6, r11, fti
+        LD r7, 7                ; drops to add: the drizzle
+        CALL rnd
+        IN r2, P2
+        BGE r14, r2, fdz3
+        ADDI r7, r7, 1
+fdz3:   LDI r1, 3
+        MIN r7, r7, r1
+        LDI r6, 64              ; new drops into the empty slots: anywhere on the glass, mostly small
+fsp:    BEQ r7, r0, fspd
+        ADDI r1, r6, 2
+        TBL r1, r1
+        BNE r1, r0, fspn
+        ADDI r7, r7, -1
+        CALL rnd
+        LDI r1, W
+        MUL r9, r14, r1, 12     ; x
+        CALL rnd
+        LDI r1, H
+        MUL r10, r14, r1, 12    ; y
+        CALL rnd
+        MUL r11, r14, r14, 16
+        LDI r1, 656*H//1080
+        MUL r11, r11, r1, 16
+        ADDI r11, r11, 64*H//1080   ; r: 4 .. 45 px (mostly small; the big ones slide at once)
+        OUT TP, r6
+        OUT TW, r9
+        OUT TW, r10
+        OUT TW, r11
+        OUT TW, r0
+        OUT TW, r0
+        CALL nw
+                                ; (no room there: none -- the glass is crowded)
+fspn:   ADDI r6, r6, 9
+        LDI r1, 172
+        BLT r6, r1, fsp
+fspd:   ST 7, r7
+        ; merges: two drops whose outlines (ellipses: the halves facing each other) come within 3 px become one --
+        ; mass (r^2) and momentum kept, the centre the mass-weighted one, into the bigger's slot; it wobbles. Swept
+        ; along the order by x (the last frame's: a new drop's merge may wait a frame): for each drop i the ones
+        ; after it until past any reach (rx_i + the widest + 3 px)
+        LDI r1, 172
+        ST 9, r1                ; (m9: i's place in the order)
+fmi:    LD r7, 9
+        TBL r6, r7
+fmr:    ADDI r1, r6, 2          ; (i's values: again after a merge into it)
+        TBL r3, r1              ; r_i
+        BEQ r3, r0, fmin
+        TBL r13, r6             ; x_i
+        ADDI r1, r6, 7
+        TBL r14, r1
+        LDI r1, 255
+        AND r14, r14, r1
+        ADDI r14, r14, 3        ; rx_i + 3 px
+        ADDI r15, r14, 140*H//1080
+        SHL r15, r15, 4         ; (the reach, x 16: no rx is wider than 140 px)
+fmj:    ADDI r7, r7, 1
+        LDI r1, 184
+        BGE r7, r1, fmin
+        TBL r8, r7
+        ADDI r1, r8, 2
+        TBL r9, r1              ; r_j
+        BEQ r9, r0, fmj
+        TBL r2, r8
+        SUB r10, r2, r13        ; dx (j - i, x 16)
+        BGE r10, r15, fmin      ; (past the reach: so are the rest)
+        ABS r1, r10
+        SHR r1, r1, 4           ; |dx| (px)
+        ADDI r2, r8, 7
+        TBL r2, r2
+        LDI r4, 255
+        AND r2, r2, r4
+        ADD r2, r2, r14         ; A: rx_i + rx_j + 3 px
+        BGE r1, r2, fmj
+        DIV r12, r1, r2, 8      ; |dx| / A (x 256)
+        ADDI r4, r6, 1
+        TBL r4, r4
+        ADDI r5, r8, 1
+        TBL r5, r5
+        SUB r11, r5, r4         ; dy (j - i, x 16)
+        ADDI r4, r6, 5
+        TBL r4, r4
+        ADDI r5, r8, 5
+        TBL r5, r5
+        BGE r11, r0, fmb        ; (the upper one's lower half, the lower one's tail)
+        ADD r1, r4, r0
+        ADD r4, r5, r0
+        ADD r5, r1, r0
+fmb:    SHL r4, r4, 12
+        SHR r4, r4, 12
+        SHR r5, r5, 12
+        ADD r4, r4, r5
+        ADDI r4, r4, 48         ; B (+ 3 px)
+        ABS r5, r11
+        BGE r5, r4, fmj
+        DIV r4, r5, r4, 8       ; |dy| / B (x 256)
+        MUL r12, r12, r12, 0
+        MUL r4, r4, r4, 0
+        ADD r4, r4, r12
+        SHR r12, r4, 16         ; (1.0 or more: apart)
+        BNE r12, r0, fmj
+        ST 0, r7                ; (m0: j's place)
+        ADD r15, r6, r0         ; K the bigger (r15), G the other (r7); m8 i
+        ADD r7, r8, r0
+        BGE r3, r9, fmK
+        ADD r15, r8, r0
+        ADD r7, r6, r0
+fmK:    ST 8, r6
+        ADD r6, r7, r0          ; (r12 0 here: out)
+        CALL bnd                ; (G out of the counts)
+        CALL sav                ; (K as it was, to undo)
+        LD r6, 8
+        ADDI r1, r6, 2
+        TBL r3, r1              ; r_i (r9: r_j still)
+        MUL r12, r3, r3, 4      ; the masses (r^2 / 16)
+        MUL r13, r9, r9, 4
+        ADD r14, r12, r13       ; M
+        DIV r13, r13, r14, 8    ; j's share (x 256)
+        MUL r10, r10, r13, 8
+        TBL r2, r6
+        ADD r10, r10, r2        ; x
+        MUL r11, r11, r13, 8
+        ADDI r2, r6, 1
+        TBL r2, r2
+        ADD r11, r11, r2        ; y
+        ADDI r2, r6, 3
+        TBL r2, r2
+        ADDI r4, r8, 3
+        TBL r4, r4
+        SUB r4, r4, r2
+        SHL r4, r4, 12
+        SAR r4, r4, 12          ; v_j - v_i
+        SHL r2, r2, 12
+        SHR r2, r2, 12          ; v_i
+        MUL r4, r4, r13, 8
+        ADD r12, r2, r4
+        SAR r12, r12, 1         ; v: half the joint momentum's (the join loses it; the bigger drop soon runs); u 0
+        MAX r2, r3, r9          ; r = sqrt(M x 16): a Newton step from the bigger (at most 6 % over: two the same)
+        DIV r4, r14, r2, 4
+        ADD r2, r2, r4
+        SHR r2, r2, 1
+        LDI r4, 1600*H//1080
+        MIN r2, r2, r4          ; (100 px at most)
+        OUT TP, r15             ; K the joined drop
+        OUT TW, r10
+        OUT TW, r11
+        OUT TW, r2
+        OUT TW, r12
+        LDI r4, 4088
+        OUT TW, r4              ; (e: round; its rate -8: the squash -- surface tension snaps it round, it springs back)
+        ADD r6, r15, r0
+        LDI r13, -1
+        CALL pu0                ; (K's bands out, the joined one's in; no room: K exactly as it was)
+        BLT r13, r0, fmok
+        ADD r6, r7, r0          ; (it would bring a 4th into a band: G back in; joined later)
+        CALL bnd                ; (r12 1 from put: in)
+        LD r6, 8
+        LD r7, 0
+        JMP fmr
+fmok:   ADDI r1, r7, 2          ; (G gone: still, no bands)
+        OUT TP, r1
+        OUT TW, r0
+        OUT TW, r0
+        ADDI r1, r7, 8
+        OUT TP, r1
+        OUT TW, r0
+        LD r6, 8
+        LD r7, 9
+        BEQ r15, r6, fmr        ; (i kept, bigger: its partners again)
+fmin:   LD r1, 9
+        ADDI r1, r1, 1
+        ST 9, r1
+        LDI r2, 183
+        BLT r1, r2, fmi
+        LDI r6, 173             ; the order by x (172 .., the slots): an insertion sort (nearly in order already;
+fsi:    ADD r8, r6, r0          ; empty slots anywhere: they touch no band)
+fsj:    LDI r1, 172
+        BGE r1, r8, fsin        ; (j > 172)
+        ADDI r1, r8, -1
+        TBL r9, r1              ; a = order[j - 1]
+        TBL r10, r8             ; b = order[j]
+        TBL r2, r9
+        TBL r3, r10
+        BGE r3, r2, fsin        ; (in order)
+        OUT TP, r1
+        OUT TW, r10
+        OUT TW, r9
+        ADDI r8, r8, -1
+        JMP fsj
+fsin:   ADDI r6, r6, 1
+        LDI r1, 184
+        BLT r6, r1, fsi
+        LDI r1, 184             ; the bands: each 16-line band's drops by x (their slots, 8 bits each, 0 the end;
+        OUT TP, r1              ; never more than 3)
+        LDI r2, (H+15)//16
+fcl:    OUT TW, r0
+        ADDI r2, r2, -1
+        BNE r2, r0, fcl
+        LDI r10, 255
+        LDI r11, 172
+fbj:    TBL r6, r11             ; (an empty slot: no bands)
+        ADDI r1, r6, 8
+        TBL r4, r1
+        SHR r5, r4, 8
+        AND r4, r4, r10         ; (its bands, r4 .. r5 - 1)
+        BGE r4, r5, fbn
+fbb:    ADDI r1, r4, 184
+        TBL r2, r1
+        ADD r3, r6, r0          ; (the first: slots are 64 and up, so a word below 256 holds one)
+        BEQ r2, r0, fbw
+        SHL r3, r6, 8           ; (the second)
+        BGE r10, r2, fbw        ; (one there: the word is 255 or less)
+        SHL r3, r6, 16          ; (the third; never a 4th: no change brings one)
+fbw:    ADD r2, r2, r3
+        OUT TP, r1
+        OUT TW, r2
+        ADDI r4, r4, 1
+        BLT r4, r5, fbb
+fbn:    ADDI r11, r11, 1
+        LDI r1, 184
+        BLT r11, r1, fbj
+        LDI r14, 28672          ; the row's values: m1 .. m3 the list headers (7, 8, 64 << 12), m6 the wrap range,
+        ST 1, r14               ; m4 1 - k, m9 du inside (m1 .. m5, m9: the frame's scratch)
+        ADDI r14, r14, 4096
+        ST 2, r14
+        SHL r14, r14, 3
+        ST 3, r14
+        LDI r14, 2*GH*256
+        ST 6, r14
+        LD r1, 10
+        LDI r2, 256
+        SUB r2, r2, r1
+        ST 4, r2                ; m4: 1 - k
+        SHL r2, r2, 8
+        ST 9, r2                ; m9: du inside (x 65536)
+        END
+rnd:    LD r14, 12              ; r14: 16 random bits (the LCG's top ones; r1 lost)
+        LDI r1, 0x41C64D
+        MUL r14, r14, r1, 0
+        ADDI r14, r14, 12345
+        ST 12, r14
+        SHR r14, r14, 8
+        RET
+sav:    TBL r1, r15             ; drop r15's x y r vu er -> m1 .. m5, to undo (r2 y, r3 r, r5 vu; r1, r4)
+        ST 1, r1
+        ADDI r4, r15, 1
+        TBL r2, r4
+        ST 2, r2
+        ADDI r4, r4, 1
+        TBL r3, r4
+        ST 3, r3
+        ADDI r4, r4, 1
+        TBL r5, r4
+        ST 4, r5
+        ADDI r4, r4, 1
+        TBL r1, r4
+        ST 5, r1
+        RET
+bnd:    ADDI r1, r6, 8          ; drop r6's bands (r1 .. r5): out of the counts (r12 0; -1: from put, on there) or
+        TBL r4, r1              ; into them (1); r4 .. r5 - 1; a count: the band's word shifted a byte down / up (a 1 in)
+        SHR r5, r4, 8
+        LDI r1, 255
+        AND r4, r4, r1
+bn1:    BGE r4, r5, bx
+bn3:    ADDI r1, r4, 184
+        TBL r2, r1
+        SHR r3, r2, 8
+        BGE r0, r12, bn2        ; (out)
+        SHL r3, r2, 8           ; (in)
+        ADDI r3, r3, 1
+bn2:    OUT TP, r1
+        OUT TW, r3
+        ADDI r4, r4, 1
+        BLT r4, r5, bn3
+bx:     BLT r12, r0, pm2
+bxr:    RET
+nw:     LDI r13, 4              ; a new drop r6 (an empty slot: no bands): in if there is room, else none
+pu0:    ADDI r1, r6, 2          ; drop r6 into the counts: its bands (r10 the top .. r14 the bottom + 1) from r, e, v;
+        TBL r3, r1              ; the same as before: its shape only; else the old ones out, the new ones in unless one
+        LDI r10, 0              ; already holds 3 -- then undone (the saved state, m1 .. m5: r13 0 a move: dried, a
+        LDI r14, 0              ; little smaller and still; -1 exactly as it was; 4 a new drop: none), its old bands
+        BEQ r3, r0, pu8         ; back in, its shape as it was (r13 1 on return); else its shape (its per-line values:
+        ADDI r1, r6, 4          ; from r, e, v, u; x kept so it is whole). (r6 .. r8, r15 kept)
+        TBL r4, r1
+        SAR r4, r4, 12          ; e
+        ADDI r2, r4, 256
+        MUL r10, r3, r2, 8      ; ry (x 16) = r (1 + e)
+        ADDI r1, r6, 3
+        TBL r1, r1
+        SHL r1, r1, 12
+        SHR r1, r1, 11          ; 2 v
+        LDI r2, 176
+        MIN r1, r1, r2          ; T = 2 v, 0.69 at most
+        ADDI r2, r1, 256
+        MUL r11, r10, r2, 8     ; above: ry (1 + T), the tail
+        SHR r2, r1, 2
+        SUB r2, r0, r2
+        ADDI r2, r2, 256
+        MUL r12, r10, r2, 8     ; below: ry (1 - T / 4)
+        ADDI r1, r6, 1
+        TBL r2, r1
+        SUB r10, r2, r11
+        MAX r10, r10, r0
+        SHR r10, r10, 8
+        ADD r14, r2, r12
+        SHR r14, r14, 8
+        LDI r1, (H*16-1)>>8
+        MIN r14, r14, r1
+        ADDI r14, r14, 1
+        SHL r11, r11, 12
+        ADD r11, r11, r12       ; (r11: ry above | ry below -- r12 is the band routine's)
+pu8:    ADDI r1, r6, 8
+        TBL r2, r1              ; (the bands before)
+        SHL r9, r14, 8
+        ADD r9, r9, r10
+        ADD r5, r4, r0          ; (none to add)
+        BEQ r2, r9, pu9         ; (the same bands)
+        LDI r12, -1
+        JMP bnd                 ; (the old ones out)
+pm2:    ADD r4, r10, r0         ; the new ones: room on each?
+        ADD r5, r14, r0
+        BGE r10, r5, pu9
+pu3:    ADDI r1, r10, 184
+        TBL r1, r1
+        SHR r1, r1, 16          ; (a band already holds 3: unsigned -- a third slot of 128 and up is negative)
+        BNE r1, r0, pu4
+        ADDI r10, r10, 1
+        BLT r10, r5, pu3
+pu9:    ADDI r1, r6, 8          ; (room: in) its bands, then its shape
+        OUT TP, r1
+        OUT TW, r9
+        ADDI r1, r6, 2
+        TBL r3, r1
+        ADDI r1, r6, 4
+        TBL r9, r1
+        SAR r9, r9, 12          ; e
+        LDI r2, 256
+        SUB r2, r2, r9
+        SHR r1, r3, 4
+        MUL r9, r1, r2, 8       ; rx (px) = r (1 - e)
+        ADDI r1, r6, 3
+        TBL r3, r1
+        SHL r10, r3, 12
+        SHR r10, r10, 12        ; v
+        SAR r3, r3, 12          ; u
+        SHL r1, r10, 1
+        LDI r2, 176
+        MIN r1, r1, r2          ; T
+        ABS r14, r3             ; the tail's lean S (px at its end): back along the path, u / 2 (v + |u|) of its length
+        ADD r10, r10, r14
+        ADDI r10, r10, 1
+        SHR r12, r11, 12
+        MUL r3, r3, r12, 5      ; (half: at most half its length)
+        DIV r3, r3, r10, 0      ; (|S| < ry above / 2 < 127 px: 8 bits)
+        ABS r10, r3             ; (kept whole: rx + |S| from the edges)
+        ADD r10, r10, r9
+        TBL r2, r6
+        ADDI r14, r10, 8
+        SHL r14, r14, 4
+        MAX r2, r2, r14
+        LDI r14, W-8
+        SUB r14, r14, r10
+        SHL r14, r14, 4
+        MIN r2, r2, r14
+        OUT TP, r6
+        OUT TW, r2              ; x (kept whole on the screen: [rx + |S| + 8, W - 8 - rx - |S|] px)
+        ADDI r14, r6, 5
+        OUT TP, r14
+        OUT TW, r11             ; ry above | ry below
+        ADDI r14, r6, 1
+        TBL r14, r14
+        SHL r14, r14, 4-CL2
+        LD r2, 10
+        MUL r14, r14, r2, 8
+        OUT TW, r14             ; k yc
+        MUL r14, r9, r1, 8      ; rx T
+        SHL r14, r14, 8
+        ADD r14, r14, r9
+        SHL r3, r3, 16
+        ADD r14, r14, r3
+        OUT TW, r14             ; rx | rx T | S
+        LDI r12, 1
+        JMP bn1
+pu4:    BLT r0, r13, pk         ; no room (4: none)
+        LDI r12, 1              ; (its old bands back in; its shape still as it was)
+        OUT TP, r6              ; undo: x y r vu er from m1 .. m5
+        LD r1, 1
+        OUT TW, r1
+        LD r1, 2
+        OUT TW, r1
+        LD r2, 3
+        LD r3, 4
+        BNE r13, r0, pu4b       ; (-1: exactly as it was)
+        ADDI r2, r2, -1         ; (0: and a little smaller, and still: a drop held by full bands dries -- a ring of
+        ADDI r3, r6, 3          ; them that holds each other, side by side, each tail kept from stretching up, frees
+        TBL r3, r3              ; itself; it rounds when it next moves; its u as the frame left it: it fades while
+        SAR r3, r3, 12          ; held, as when running)
+        SHL r3, r3, 12
+pu4b:   OUT TW, r2
+        OUT TW, r3
+        LD r1, 5
+        OUT TW, r1
+        LDI r13, 1
+        JMP bnd
+pk:     ADDI r1, r6, 2          ; (none)
+        OUT TP, r1
+        OUT TW, r0
+        RET
+row:    IN r1, Y                ; the line: its own row (the fetch's base); the drops on it -> both lists
+        SHR r2, r1, CL2
+        SHL r2, r2, 8
+        OUT V0, r2
+        ST 0, r2                ; (m0: the row x 256)
+        SHL r13, r1, 4          ; (r13: the line x 16)
+        LDI r5, -8              ; (r5: the previous drop's right edge + 8 px; -8: none yet)
+        IN r15, P15
+        BEQ r15, r0, rdone
+        LD r11, 4
+        MUL r11, r2, r11, 8     ; (r11: (1 - k) row)
+        SHR r1, r1, 4
+        ADDI r1, r1, 184
+        TBL r15, r1             ; (the band's drops by x, 8 bits each)
+        LDI r10, 255
+        LD r12, 1               ; (r12: the fetch list's header flags)
+rd:     BEQ r15, r0, rdone
+        AND r6, r15, r10        ; the slot
+        SHR r15, r15, 8
+        ADDI r1, r6, 1
+        TBL r2, r1              ; y
+        ADDI r1, r6, 5
+        TBL r3, r1              ; ry above | ry below
+        ADDI r1, r6, 7
+        TBL r9, r1              ; rx | rx T | S
+        SUB r4, r13, r2         ; dy (below the centre: +)
+        BLT r4, r0, rup
+        SHL r3, r3, 12
+        SHR r3, r3, 12          ; ry below
+        BGE r4, r3, rd
+        DIV r4, r4, r3, 6       ; |dy| / ry x 64 (< 64)
+        TBL r7, r4              ; sqrt(1 - t^2) x 256
+        LDI r2, 0
+        LDI r14, 0
+        JMP rw
+rup:    SUB r4, r0, r4
+        SHR r3, r3, 12          ; ry above (the tail)
+        BGE r4, r3, rd
+        DIV r4, r4, r3, 6
+        TBL r7, r4
+        SHR r2, r9, 8           ; the taper: narrower toward the top, a teardrop (rx (1 - T t): round to the end)
+        AND r2, r2, r10
+        MUL r2, r2, r4, 6
+        SAR r14, r9, 16         ; the lean: the tail back along the path (S t)
+        MUL r14, r14, r4, 6
+rw:     AND r3, r9, r10         ; rx (px)
+        SUB r3, r3, r2
+        MUL r4, r7, r3, 8       ; w: the half chord (px; the small factor last: MUL stops at its bits)
+        TBL r7, r6
+        SHR r7, r7, 4           ; x (px)
+        SUB r7, r7, r14
+        SUB r8, r7, r4          ; left
+        ADD r9, r7, r4          ; right
+        MAX r8, r8, r5          ; (clear of the drop before)
+        ADDI r1, r9, -8
+        BLT r1, r8, rd          ; (too narrow here)
+        ADDI r5, r9, 8
+        SUB r1, r7, r8          ; the fetch list: at the left cell the lens ...
+        LD r2, 4
+        MUL r1, r2, r1, CL2
+        SHL r2, r7, 8-CL2       ; (xc: the line's centre, cells x 256)
+        SUB r1, r2, r1          ; u = xc + (k - 1) (xc - left) (within 0 .. GW cells, the drop whole)
+        ADDI r2, r6, 6
+        TBL r2, r2
+        ADD r2, r2, r11         ; v = k yc + (1 - k) row (below GH rows; above the top: + GH, the mirrored period)
+        BGE r2, r0, rv1
+        LD r4, 6
+        ADD r2, r2, r4
+rv1:    SHR r14, r8, CL2
+        OR r4, r14, r12
+        OUT FL, r4
+        OUT FL, r1
+        OUT FL, r2
+        FLM 9                   ; (du inside)
+        SHR r14, r9, CL2        ; ... at the right cell plain again
+        OR r4, r14, r12
+        OUT FL, r4
+        SHL r1, r14, 8
+        OUT FL, r1
+        FLM 0
+        FLM 13
+        SHR r7, r3, 3           ; the column list: the rim (rx / 8 + 4 px) dark ...
+        ADDI r7, r7, 4
+        LD r2, 2
+        OR r1, r8, r2
+        OUT CL, r1
+        CLM 11
+        ADD r1, r8, r7
+        SUB r2, r9, r7
+        ADDI r14, r1, 4
+        BLT r2, r14, rback      ; (too narrow here for an inside)
+        LD r14, 3               ; ... the line's light inside ...
+        OR r1, r1, r14
+        OUT CL, r1
+        LD r14, 2               ; ... the rim again ...
+        OR r2, r2, r14
+        OUT CL, r2
+        CLM 11
+rback:  LD r1, 3                ; ... the light back at the right edge
+        OR r1, r9, r1
+        OUT CL, r1
+        JMP rd
+rdone:  LDI r1, -8
+        BNE r5, r1, rend        ; (no drop on the line: empty lists -- else the last ones stay in force)
+        LDI r1, 4095
+        OUT FL, r1
+        OUT CL, r1
+rend:   END
+line:   END                     ; (the column list: written with the fetch's, by the ROW program)

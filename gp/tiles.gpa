@@ -1,0 +1,85 @@
+; Rows: the picture shrunk by s about the centre into tiles, the camera moving it down. s glides 1 -> n with
+; the amount. (Columns and rows both by the 2-D fetch: exact cells.) Two variants (P1): plain copies (the
+; torus: a video wall, seamless only where the picture itself wraps) or mirrored copies (neighbours flipped,
+; every join a mirror line: no seams anywhere; the centre copy upright). The variant is adopted only while the
+; amount is 0 (then s = 1 and the camera is home: both look the same), so it never switches in view.
+; P0 n (2 .. 4)   P1 variant (0 plain, else mirrored)   P2 camera (rows x 256 a frame, signed)   P15 amount
+.rows
+.p 0 3
+.p 1 0
+.p 2 32
+.p 15 256
+frame:  IN r2, P15
+        LD r9, 3                ; m3: the variant in force
+        LDI r6, 0
+        BNE r2, r6, tv1         ; (showing: keep it)
+        IN r9, P1
+        ST 3, r9
+tv1:    LDI r14, 0
+        BEQ r9, r6, tv2
+        LDI r14, 3              ; (mirrored repeat both ways: period 2 GW x 2 GH)
+tv2:    OUT FETCH, r14          ; (0: plain copies)
+        LDI r14, 0
+        OUT CW, r14
+        OUT CH, r14             ; (the whole picture: no chamber)
+        LDI r14, 1
+        SHL r14, r14, 16
+        ST 14, r14              ; m14: the column scale handed to the column program (x 65536): 1
+        LDI r14, 0
+        ST 15, r14              ; m15: the column shift (px x 256): 0 -- set per line by programs that move columns
+        IN r1, P0
+        SHL r1, r1, 8
+        ADDI r1, r1, -256
+        IN r2, P15
+        MUL r1, r1, r2, 8
+        ADDI r1, r1, 256
+        ST 1, r1                ; m1: s (x 256)
+        IN r3, P2
+        SHL r3, r3, 8
+        SAR r3, r3, 8
+        LD r4, 0
+        ADD r4, r4, r3
+        LDI r5, GH
+        SHL r5, r5, 8
+        LDI r6, 0
+        BEQ r9, r6, tc1
+        SHL r5, r5, 1           ; (mirrored: the camera wraps over the mirrored period, 2 GH)
+tc1:    BGE r4, r6, tc2
+        ADD r4, r4, r5
+        JMP tc1
+tc2:    BLT r4, r5, tc3
+        SUB r4, r4, r5
+        JMP tc2
+tc3:    ST 0, r4                ; m0: camera
+        MUL r4, r4, r2, 8
+        ST 2, r4                ; m2: the camera scaled by the amount (back to 0 as it lets go)
+        LDI r7, 256
+        SUB r7, r7, r1
+        LDI r8, GW//2
+        MUL r7, r7, r8, 0
+        OUT U0, r7              ; u0 = cx (1 - s)
+        SHL r7, r1, 8
+        OUT DUC, r7             ; du = s
+        LDI r7, 0
+        OUT DVC, r7
+        OUT DS, r7
+        OUT DDS, r7
+        LDI r7, 256
+        ST 13, r7               ; m13: the line's light (for the column program)
+        OUT S0, r7
+        END
+row:    IN r1, Y
+        SHL r1, r1, 8-CL2
+        ADDI r1, r1, 128//CELL  ; the line (rows x 256)
+        LDI r5, GH//2
+        SHL r5, r5, 8
+        SUB r1, r1, r5
+        LD r2, 1
+        MUL r1, r1, r2, 8       ; (line - c) s (x 256)
+        LDI r3, GH//2
+        SHL r3, r3, 8
+        ADD r1, r1, r3
+        LD r4, 2
+        ADD r1, r1, r4
+        OUT V0, r1
+        END

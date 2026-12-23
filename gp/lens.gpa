@@ -1,0 +1,96 @@
+; Rows: a lens -- a horizontal glass bar drifting slowly up and down, magnifying the band behind it about a
+; wandering centre (rows and columns: line- and pixel-precise), its rim catching the light; the bass swells it.
+; P0 the bar's centre (line)   P1 its half height (lines)   P2 magnification (x 256)   P3 the centre column (px)
+; P4 bass swell   P12 music   P15 amount
+.rows
+.p 0 H//2
+.p 1 120
+.p 2 480
+.p 3 W//2
+.p 4 120
+.p 15 256
+.walk 0 160*H//1080 920*H//1080 2
+.walk 1 60*H//1080 200*H//1080 0
+.walk 2 460 600 1
+.walk 3 300*W//1920 1620*W//1920 2
+.walk 4 0 200*H//1080 0
+frame:  LDI r14, 3
+        OUT FETCH, r14          ; (mirrored repeat: no seams where the edges meet)
+        LDI r14, 0
+        OUT CW, r14
+        OUT CH, r14             ; (the whole picture: no chamber)
+        LDI r14, 1
+        SHL r14, r14, 16
+        ST 14, r14
+        LDI r14, 0
+        ST 15, r14
+        IN r1, P12
+        SHR r1, r1, 8           ; bass (0 .. 255)
+        IN r2, P4
+        MUL r1, r1, r2, 8
+        IN r3, P2
+        ADD r3, r3, r1          ; the magnification now (x 256)
+        IN r4, P15
+        ADDI r3, r3, -256
+        MUL r3, r3, r4, 8
+        ADDI r3, r3, 256        ; (the amount: 1 at 0)
+        LDI r5, 256
+        SHL r5, r5, 8
+        DIV r6, r5, r3, 8       ; 1 / m (x 65536)
+        ST 1, r6                ; m1
+        LDI r1, 0
+        OUT U0, r1
+        OUT DVC, r1
+        LDI r1, 1
+        SHL r1, r1, 16
+        OUT DUC, r1
+        END
+row:    IN r9, Y
+        SHR r1, r9, CL2
+        SHL r10, r1, 8          ; (plain: the line's own row)
+        IN r2, P0
+        SUB r3, r9, r2          ; the line - the centre
+        ABS r4, r3
+        IN r5, P1
+        BGE r4, r5, lrow
+        SHL r3, r3, 8-CL2       ; (rows x 256)
+        LD r6, 1
+        MUL r3, r3, r6, 16      ; / m
+        SHL r2, r2, 8-CL2
+        ADD r10, r2, r3         ; the centre + (line - centre) / m
+lrow:   OUT V0, r10
+        END
+line:   IN r9, Y
+        IN r2, P0
+        SUB r3, r9, r2
+        ABS r4, r3
+        IN r5, P1
+        LDI r6, 256             ; light outside the bar
+        LDI r7, 1
+        SHL r7, r7, 16          ; plain columns
+        LDI r8, 0
+        BGE r4, r5, lcol
+        LD r7, 1                ; inside: columns / m about the centre column
+        IN r10, P3
+        LDI r11, 1
+        SHL r11, r11, 16
+        SUB r11, r11, r7
+        MUL r8, r10, r11, 8     ; centre (1 - 1/m) (px x 256)
+        SUB r12, r5, r4         ; lines from the rim
+        LDI r6, 272             ; the glass: a touch brighter ...
+        LDI r13, 6
+        BGE r12, r13, lcol
+        LDI r6, 360             ; ... the rim catching the light
+lcol:   ST 14, r7
+        ST 15, r8
+        IN r2, P15
+        LDI r3, 256
+        SUB r4, r6, r3
+        MUL r4, r4, r2, 8
+        ADD r4, r4, r3
+        ST 13, r4               ; m13: the line's light (for the column program)
+        OUT S0, r4
+        LDI r4, 0
+        OUT DS, r4
+        OUT DDS, r4
+        END

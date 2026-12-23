@@ -1,0 +1,73 @@
+; Columns: sway -- each line shifts sideways on two slow waves down the screen, like a hanging cloth in a
+; draught (pixel-precise, smooth); the bass stirs it.
+; P16 / P17 amplitudes (px)   P18 / P19 wavelengths (phase a line)   P20 / P21 speeds   P22 bass   P12 music
+; P31 amount
+.p 16 24
+.p 17 10
+.p 18 90
+.p 19 260
+.p 20 300
+.p 21 -500
+.p 22 60
+.p 31 256
+.walk 16 0 60*W//1920 1
+.walk 17 0 30*W//1920 1
+.walk 18 30*1080//H 200*1080//H 1
+.walk 19 120*1080//H 500*1080//H 2
+.walk 20 -600 600 6
+.walk 21 -900 900 8
+.walk 22 0 120 0
+frame:  LD r1, 16
+        IN r2, P20
+        SHL r2, r2, 8
+        SAR r2, r2, 8
+        ADD r1, r1, r2
+        ST 16, r1
+        LD r1, 17
+        IN r2, P21
+        SHL r2, r2, 8
+        SAR r2, r2, 8
+        ADD r1, r1, r2
+        ST 17, r1
+        IN r3, P12
+        SHR r3, r3, 8
+        IN r4, P22
+        MUL r3, r3, r4, 8
+        ADDI r3, r3, 256
+        IN r5, P31
+        MUL r3, r3, r5, 8
+        ST 18, r3               ; m18: the swing (bass x amount, x 256)
+        LDI r1, W
+        OUT PERIOD, r1
+        LDI r1, 2
+        OUT FOLD, r1            ; (mirrored past the edges)
+        LDI r1, 0
+        OUT DDU, r1
+        OUT SHIFT, r1           ; (no shift: set, not inherited -- a mirror's leftover shift, -1300 px on the LCD,
+        END                     ;  would clamp the left of every line to the edge pixel: horizontal streaks)
+line:   IN r1, Y
+        IN r2, P18
+        MUL r2, r1, r2, 0
+        LD r3, 16
+        ADD r2, r2, r3
+        SIN r2, r2
+        IN r3, P16
+        MUL r2, r2, r3, 7       ; (px x 256)
+        IN r4, P19
+        MUL r4, r1, r4, 0
+        LD r5, 17
+        ADD r4, r4, r5
+        SIN r4, r4
+        IN r5, P17
+        MUL r4, r4, r5, 7
+        ADD r2, r2, r4
+        LD r6, 18
+        MUL r2, r2, r6, 8
+        LD r7, 14
+        MUL r2, r2, r7, 16      ; (the sway in the row program's scale: its map applied after it)
+        LD r7, 15
+        ADD r2, r2, r7          ; (+ the row program's shift)
+        OUT START, r2
+        LD r7, 14
+        OUT DU, r7              ; (the row program's scale)
+        END

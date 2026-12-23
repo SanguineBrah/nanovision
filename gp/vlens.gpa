@@ -1,0 +1,176 @@
+; Columns: vlens -- a vertical glass bar drifting slowly left and right, magnifying the strip behind it about its
+; centre column (the vertical counterpart of lens, on the column list); the bass swells it. The same border
+; as lens: the glass a touch brighter, a 6 px rim catching the light.
+; Plain columns outside (the row program's scale / shift, m14 / m15, carried on; its light handed back). At amount
+; 0 the magnification is 1 and the entries reload the plain mapping: no seam when it glides in or out.
+; The glass and rim are lifts on the row program's light (m13, its line's light -- the floor's haze toward the
+; horizon, water's Fresnel: a flat 272 / 360 would show darker against a hazy floor);
+; P20 0 (radial: its m13 is its own) takes 256 instead.
+; Both ways, equally: its ROW handler, after rows_plain's, gives the
+; cells the glass shows (c +- R / m) the row cy + (row - cy) / m through the fetch list -- so vlens pairs with
+; rows_plain alone (NO_PAIRS in tools/host_gp.py); cy wanders (P21), as lens's centre column does.
+; P16 the bar's centre (px)   P17 its half width (px)   P18 magnification (x 256)   P19 bass swell
+; P21 the centre line of the vertical magnification
+; P20 the row program hands its light in m13 (1; the director's)
+; P12 music   P31 amount
+; .rows: the row fetch on -- rows_plain alone leaves the compositor's rows, and the fetch list only acts on the
+; engine's own fetch (without it the bar magnifies across only)
+.rows
+.p 16 W//2
+.p 17 150
+.p 18 480
+.p 19 120
+.p 20 0
+.p 21 H//2
+.p 31 256
+.walk 16 300*W//1920 1620*W//1920 2
+.walk 17 70*W//1920 240*W//1920 0
+.walk 18 460 600 1
+.walk 19 0 200*H//1080 0               ; (lens's P4 range: the same swell on both)
+.walk 21 300*H//1080 780*H//1080 1
+frame:  IN r1, P12
+        SHR r1, r1, 8           ; bass (0 .. 255)
+        IN r2, P19
+        MUL r1, r1, r2, 8
+        IN r3, P18
+        ADD r3, r3, r1          ; the magnification now (x 256)
+        IN r4, P31
+        ADDI r3, r3, -256
+        MUL r3, r3, r4, 8
+        ADDI r3, r3, 256        ; (the amount: 1 at 0)
+        LDI r5, 256
+        SHL r5, r5, 8
+        DIV r6, r5, r3, 8       ; 1 / m (x 65536)
+        ST 16, r6               ; m16
+        IN r4, P31              ; the border, as lens's: the glass + 16, a 6 px rim + 104 (x the amount: 0 at 0)
+        LDI r5, 16
+        MUL r5, r5, r4, 8
+        ST 17, r5               ; m17: the glass's lift on the line's light
+        LDI r5, 104
+        MUL r5, r5, r4, 8
+        ST 18, r5               ; m18: the rim's
+        IN r5, P16
+        ST 19, r5               ; m19, m20: the centre and half width, once a frame (read per line, a mid-frame
+        IN r5, P17              ;  parameter write would kink the bar's edges partway down: judder)
+        ST 20, r5
+        IN r5, P21
+        ST 21, r5               ; m21: the centre line (once a frame, as the bar's)
+        LDI r1, W
+        OUT PERIOD, r1
+        LDI r1, 2
+        OUT FOLD, r1            ; (mirrored past the edges)
+        LDI r1, 0
+        OUT DDU, r1
+        OUT SHIFT, r1           ; (no shift: set, not inherited -- a mirror's leftover shift, -1300 px on the LCD,
+        END                     ;  would clamp the left of every line to the edge pixel: horizontal streaks)
+row:    IN r1, P31              ; the fetch list (after rows_plain's ROW: its row is the base): the cells the
+        LDI r0, 0               ;  glass shows magnified about the centre line too
+        BEQ r1, r0, vrnone      ; (amount 0: an empty list -- the plain fetch)
+        LD r6, 16               ; 1 / m (x 65536)
+        LD r3, 19               ; c (px)
+        LD r4, 20               ; R (px)
+        MUL r5, r6, r4, 16      ; R / m (px): the source half width the glass shows
+        SUB r7, r3, r5
+        ADD r8, r3, r5
+        SHR r7, r7, CL2         ; its first cell ...
+        SHR r8, r8, CL2
+        ADDI r8, r8, 1          ; ... and the cell after its last
+        LDI r9, 1
+        MAX r7, r7, r9          ; (x >= 1)
+        LDI r9, GW-1
+        MIN r8, r8, r9
+        IN r2, Y
+        LD r10, 21              ; cy (line)
+        SUB r11, r2, r10
+        MUL r11, r6, r11, 8     ; (row - cy) / m (lines x 256)
+        SHL r12, r10, 8
+        ADD r11, r11, r12
+        SAR r11, r11, CL2       ; v = cy + (row - cy) / m (rows x 256: within the picture, toward its centre)
+        LDI r13, 28672          ; (flags: U V DU)
+        OR r14, r7, r13
+        OUT FL, r14             ; at the first cell: u plain (the column list magnifies across), v magnified
+        SHL r14, r7, 8
+        OUT FL, r14
+        OUT FL, r11
+        LDI r15, 1
+        SHL r15, r15, 16
+        OUT FL, r15
+        OR r14, r8, r13
+        OUT FL, r14             ; after it: plain again (rows_plain's row)
+        SHL r14, r8, 8
+        OUT FL, r14
+        SHR r2, r2, CL2
+        SHL r2, r2, 8
+        OUT FL, r2
+        OUT FL, r15
+        END
+vrnone: LDI r1, 4095
+        OUT FL, r1
+        END
+line:   LDI r15, 256        ; the line's light: the row program's (m13), or 1
+        IN r14, P20
+        LDI r13, 0
+        BEQ r14, r13, vl0
+        LD r15, 13
+vl0:    LD r1, 15
+        OUT START, r1           ; plain: the row program's shift ...
+        LD r2, 14
+        OUT DU, r2              ; ... and scale
+        LD r3, 19               ; the centre (px)
+        LD r4, 20               ; the half width (px)
+        SUB r5, r3, r4
+        LDI r6, 2
+        MAX r5, r5, r6          ; the left edge
+        ADD r7, r3, r4
+        LDI r6, W-2
+        MIN r7, r7, r6          ; the right edge
+        MUL r8, r3, r2, 8
+        ADD r8, r8, r1          ; u at the centre (px x 256)
+        LD r9, 16
+        MUL r9, r2, r9, 16      ; du inside: du / m
+        MUL r10, r5, r9, 8
+        MUL r11, r3, r9, 8
+        SUB r10, r10, r11
+        ADD r10, r10, r8        ; u at the left edge: centre + (edge - centre) / m
+        LDI r12, 0
+        BGE r10, r12, vw1
+        LDI r13, 2*W
+        SHL r13, r13, 8
+        ADD r10, r10, r13       ; (into the wrap range: the mirrored period, 3840 px)
+vw1:    LDI r13, 258048
+        OR r13, r5, r13
+        OUT CL, r13             ; the left edge: u, du, ddu 0, the rim's light, flat
+        OUT CL, r10
+        OUT CL, r9
+        OUT CL, r12
+        LD r14, 18
+        ADD r14, r14, r15
+        OUT CL, r14
+        OUT CL, r12
+        OUT CL, r12
+        ADDI r13, r5, 6
+        LDI r14, 32768
+        OR r13, r13, r14
+        OUT CL, r13             ; 6 px in: the glass's light
+        LD r14, 17
+        ADD r14, r14, r15
+        OUT CL, r14
+        ADDI r13, r7, -6
+        LDI r14, 32768
+        OR r13, r13, r14
+        OUT CL, r13             ; 6 px before the right edge: the rim's
+        LD r14, 18
+        ADD r14, r14, r15
+        OUT CL, r14
+        MUL r11, r7, r2, 8
+        ADD r11, r11, r1        ; u at the right edge: plain again ...
+        BGE r11, r12, vw2
+        LDI r13, 2*W
+        SHL r13, r13, 8
+        ADD r11, r11, r13
+vw2:    LDI r13, 274432
+        OR r13, r7, r13
+        OUT CL, r13             ; ... u, du, and the light back to the line's
+        OUT CL, r11
+        OUT CL, r2
+        END

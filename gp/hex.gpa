@@ -1,0 +1,766 @@
+; Rows: hex shuffle -- the picture as a grid of flat-topped hexagons on a torus (6 columns of 3 in
+; both modes) -- shuffle on a hex grid. One at a time a line of hexes slides along itself, eased, then a pause,
+; the next on the first beat after it (P13's pulse; 2 s on without music): a column (up or down, 1 or 2 hexes),
+; or a diagonal chain (1 or 2 steps; a chain closes round the torus after one lap). The moving hexes keep their
+; window (the line's own hexes) and the picture slides through it, so nothing tears; at the slide's end every hex is whole again.
+; Lattice (cells across, lines down): t = W / 3 NC, h = H / NR; column d's centre (3 d + 1) t; even columns' hex
+; centres h (j + 1/2), odd columns' h j. A line meets every column once: the piece edges zigzag, A = |dy| 2t / h
+; from the even hexes' centre (dy): even d starts at (3d - 1) t + A, odd at 3 d t - A.
+; A hex shows its source hex's picture moved by the centres' difference; the amount blends the mapping (u = x +
+; (f(x) - x) a). Per frame: the static table (every column d = 0 .. NC, row j = 0 .. NR, the torus's wrapped
+; copies included) holds {its start x 256 + du a, dv a}; a diagonal's chain table (m = -NC-5 .. NC+5 along the
+; chain, wrapped copies unwrapped) holds (du a, dv a); a chain's pieces are cut by the perpendicular bisectors
+; between its centres (nearest centre along the chain), so the moving content stays whole.
+; Table: 0 .. NC NR - 1 the permutation (j NC + i: its source, j' 16 + i'); 40 .. the commit's copy; 80 .. the
+; static table; 172 .. the chain table; 254 the chain's first pointer; 255 the mark 21321.
+; m0 kind (0 a column, 1 a down-right chain, 2 an up-right chain, 3 pausing), m1 its index (the column, or the
+; chain's row at column 0), m2 its distance q (signed), m3 its frame, m4 its frames, m5 the pause; m6 a column's
+; displacement (lines) / a chain's H - Y0; m7 KU (a column step x a); m8 -its x a (cells x 256); m9 -its y a
+; (rows x 256); m11 a chain's first cut; m12 its
+; cut lines' slope (signed).
+; Tile lines (as shuffle's): dark bands 4 px across the grid's edges through the column list -- the
+; zigzag ones about each column's start, a flat top / bottom as its whole piece dark within 2 lines (the windows
+; stay put: the picture slides through them). m17 their light, m16 the line's dy.
+; P1 the pause between slides (frames)   P2 a slide's frames a step   P3 the tile lines' light (256 = none)
+; P15 amount (x 1.6, capped at 1)
+.rows
+.p 1 40
+.p 2 16
+.p 3 160
+.p 15 256
+.walk 1 20 90 1
+.walk 2 10 24 1
+frame:  LDI r15, 0
+        LDI r14, 3
+        OUT FETCH, r14          ; (mirrored repeats: the picture's edges meet seamlessly)
+        OUT CW, r15
+        OUT CH, r15
+        OUT DVC, r15
+        OUT DS, r15
+        OUT DDS, r15
+        ST 15, r15
+        LDI r14, 256
+        OUT S0, r14
+        ST 13, r14              ; (the line's light: 1)
+        LDI r14, 1
+        SHL r14, r14, 16
+        ST 14, r14              ; m14: the column scale handed on: 1
+        OUT DUC, r14
+        LDI r1, 255
+        TBL r2, r1
+        LDI r3, 21321
+        BEQ r2, r3, fok
+        OUT TP, r15             ; (the table is another program's: every hex home, its offset 0)
+        LDI r4, 0
+fi1:    OUT TW, r15
+        ADDI r4, r4, 1
+        LDI r7, 6*(6//2)
+        BLT r4, r7, fi1
+        LDI r1, 230           ; the pieces' starts (A = 0): even d (3d - 1) t, odd 3 d t (cells x 256)
+        OUT TP, r1
+        OUT TW, r15
+        LDI r11, 1
+fi3:    LDI r1, 1
+        AND r1, r11, r1
+        ADDI r1, r1, -1
+        ADD r5, r11, r11
+        ADD r5, r5, r11
+        ADD r5, r5, r1          ; k = 3 d - (d even)
+        LDI r1, 2*GW
+        MUL r5, r1, r5, 0
+        ADDI r5, r5, 3*6
+        LDI r1, 6*6
+        DIV r5, r5, r1, 0       ; round(k t)
+        SHL r5, r5, 8           ; (cells x 256)
+        OUT TW, r5
+        ADDI r11, r11, 1
+        LDI r1, 6+1
+        BLT r11, r1, fi3
+        LDI r1, 255
+        OUT TP, r1
+        OUT TW, r3
+        LDI r1, 3
+        ST 0, r1
+        IN r1, P1
+        ST 5, r1
+fok:    LD r7, 0                ; the slide's kind
+        LDI r3, 3
+        BNE r7, r3, fsl
+        LD r1, 5                ; pausing: the pause counts down; then a slide starts on a beat (or 2 s on without one)
+        ADDI r1, r1, -1
+        LDI r3, -60
+        MAX r1, r1, r3
+        ST 5, r1
+        BGE r1, r15, ftab
+        IN r2, P13              ; a beat this frame: P13's pulse byte is exactly 192, or 255 on a downbeat (it decays
+        SHR r2, r2, 8           ; through other values; the engine's own beat input, IN 5, reads 0: geng.v ties it off)
+        ADDI r2, r2, -192
+        BEQ r2, r15, fgo
+        ADDI r2, r2, -63
+        BEQ r2, r15, fgo
+        LDI r3, -60
+        BNE r1, r3, ftab
+fgo:    IN r1, P15
+        LDI r3, 160
+        BLT r1, r3, ftab        ; (no slide starts in a glide: a partial amount)
+        IN r1, RAND
+        LDI r3, 255
+        AND r2, r1, r3
+        LDI r3, 3
+        MUL r7, r2, r3, 8       ; the kind (0 .. 2)
+        ST 0, r7
+        SHR r2, r1, 8
+        LDI r3, 255
+        AND r2, r2, r3
+        LDI r3, 6
+        BEQ r7, r15, fg1
+        LDI r3, (6//2)
+fg1:    MUL r2, r2, r3, 8       ; a column (0 .. NC - 1) or a chain (0 .. NR - 1)
+        ST 1, r2
+        SHR r2, r1, 16
+        LDI r3, 1
+        AND r2, r2, r3
+        ADDI r2, r2, 1          ; 1 or 2 steps
+        IN r4, P2
+        MUL r4, r4, r2, 0
+        ST 4, r4                ; its frames
+        SHR r3, r1, 17
+        LDI r4, 1
+        AND r3, r3, r4
+        BEQ r3, r15, fg2
+        SUB r2, r15, r2         ; (backwards)
+fg2:    ST 2, r2
+        ST 3, r15
+        ST 6, r15
+        JMP ftab
+fsl:    LD r1, 3                ; sliding: a frame on ...
+        ADDI r1, r1, 1
+        ST 3, r1
+        LD r2, 4
+        BLT r2, r1, fdone       ; (the frame after the last: the permutation takes it, the picture unchanged)
+        DIV r4, r1, r2, 15
+        LDI r3, 16384
+        ADD r4, r4, r3
+        SIN r4, r4              ; cos(pi t / T) x 32385
+        LDI r3, 32385
+        SUB r4, r3, r4
+        LDI r3, 259
+        MUL r4, r4, r3, 16      ; ... eased: (1 - cos) / 2 (x 256)
+        BLT r1, r2, fs0
+        LDI r4, 256             ; (the last frame: exactly there)
+fs0:    LD r3, 2
+        MUL r5, r4, r3, 0       ; q e (x 256)
+        ST 6, r5                ; (m6 holds q e until ftab)
+        JMP ftab
+fdone:  LDI r1, 3
+        ST 0, r1
+        IN r1, P1
+        ST 5, r1
+        IN r9, P15
+        ADDI r9, r9, -160       ; (r9 >= 0: the full amount, the offsets kept to a period of the mirrored picture)
+        LDI r1, 40           ; (the permutation copied)
+        OUT TP, r1
+        LDI r2, 0
+fc0:    TBL r3, r2
+        OUT TW, r3
+        ADDI r2, r2, 1
+        LDI r3, 6*(6//2)
+        BLT r2, r3, fc0
+        LD r12, 1               ; the index
+        LD r13, 2               ; q
+        BNE r7, r15, fcd
+        SHL r5, r13, 13
+        SUB r5, r15, r5         ; (its hexes' offsets: - 2 q half hexes down)
+        LDI r4, 0               ; ---- a column: (j, c) <- (j - q, c)
+fcv:    SUB r1, r4, r13
+        ADDI r1, r1, 4*(6//2)
+        LDI r3, (6//2)
+        DIV r2, r1, r3, 0
+        MUL r2, r3, r2, 0
+        SUB r1, r1, r2          ; (j - q) mod NR
+        LDI r3, 6
+        MUL r1, r3, r1, 0
+        ADD r1, r1, r12
+        ADDI r1, r1, 40
+        TBL r1, r1
+        ADD r1, r1, r5
+        CALL nrm
+        MUL r2, r3, r4, 0
+        ADD r2, r2, r12
+        OUT TP, r2
+        OUT TW, r1
+        ADDI r4, r4, 1
+        LDI r3, (6//2)
+        BLT r4, r3, fcv
+        LD r7, 0
+        JMP ftab
+fcd:    LDI r8, 4097            ; ---- a chain: T(m) <- T(m - q), m = 0 .. NC - 1
+        LDI r4, 1
+        BEQ r7, r4, fcd1
+        LDI r8, -4095
+fcd1:   MUL r8, r8, r13, 0
+        SUB r8, r15, r8         ; (its hexes' offsets: - q columns across, - sigma q half hexes down)
+        LDI r11, 0
+fce:    SUB r1, r11, r13
+        CALL jcf                ; (r2 its row, r3 its column)
+        LDI r4, 6
+        MUL r2, r4, r2, 0
+        ADD r2, r2, r3
+        ADDI r2, r2, 40
+        TBL r1, r2
+        ADD r1, r1, r8
+        CALL nrm
+        ADDI r10, r1, 0
+        ADDI r1, r11, 0
+        CALL jcf
+        LDI r4, 6
+        MUL r2, r4, r2, 0
+        ADD r2, r2, r3
+        OUT TP, r2
+        OUT TW, r10
+        ADDI r11, r11, 1
+        LDI r4, 6
+        BLT r11, r4, fce
+        LDI r7, 3
+ftab:   LDI r9, GW*256
+        ST 20, r9               ; (m20: W x 256, for the lines)
+        IN r9, P15              ; the frame's constants (a = the amount)
+        LDI r3, 410             ; (x 1.6, at most 1: the energy's scale on the amount (0.62 .. 1) left out -- a
+        MUL r9, r9, r3, 8       ;  partial amount moves the tiles cut by the screen's edges off their picture; the
+        LDI r3, 256             ;  programs' glides still blend)
+        MIN r9, r9, r3
+        LDI r3, GW
+        MUL r3, r3, r9, 0
+        LDI r4, 6
+        DIV r3, r3, r4, 0
+        ST 7, r3                ; m7: KU = a column step 3t x a (cells x 256)
+        LDI r3, (H//(6//2))
+        MUL r12, r3, r9, 1+CL2  ; (KV: half a hex's height x a, rows x 256)
+        IN r1, P3               ; m17: the tile lines' light, blended by the amount
+        LDI r2, 256
+        SUB r1, r1, r2
+        SHL r3, r9, 2           ; (their presence: 4 a, at most 1 -- full from a quarter of the amount, fading only as
+        MIN r3, r3, r2          ;  the program glides in / out: a fixed reference, not an effect of its own)
+        MUL r1, r1, r3, 8
+        ADD r1, r1, r2
+        ST 17, r1
+        ST 8, r15
+        ST 9, r15
+        LD r7, 0
+        LDI r3, 3
+        BEQ r7, r3, ftst        ; (pausing: nothing moves)
+        LD r5, 6                ; (q e)
+        BNE r7, r15, ftd
+        LDI r3, (H//(6//2))            ; a column: m6 its displacement (lines), m9 -m6 a, m10 H a
+        MUL r3, r3, r5, 8
+        ST 6, r3
+        MUL r3, r3, r9, CL2
+        SUB r3, r15, r3
+        ST 9, r3
+        JMP ftst
+ftd:    LD r3, 7                ; a chain (sigma = +1 down-right, -1 up-right): m8 -q e KU, m9 -sigma q e KV
+        MUL r3, r3, r5, 8
+        SUB r3, r15, r3
+        ST 8, r3
+        MUL r3, r12, r5, 8
+        LDI r4, 1
+        BNE r7, r4, ftd1
+        SUB r3, r15, r3
+ftd1:   ST 9, r3
+        LD r1, 1                ; m6: NC - 2 j0 - 1 (the line's zf = jE + jO + m6)
+        ADD r1, r1, r1
+        LDI r3, 6-1
+        SUB r3, r3, r1
+        ST 6, r3
+        SAR r1, r5, 8           ; floor(q e): the first chain index l_a - 2 - floor(q e) ...
+        SHL r2, r1, 8
+        SUB r2, r5, r2          ; ... its cut at X0 + (frac - 1.5) Lc
+        ADDI r2, r2, -384
+        LDI r3, (((GW*256)//6)+((64//CELL//CELL)*(H//(6//2))*(H//(6//2))*6)//GW)
+        MUL r2, r2, r3, 8
+        ST 11, r2
+        LDI r3, 172+2*(6+5-2)
+        SUB r3, r3, r1
+        SUB r3, r3, r1
+        LDI r4, 254
+        OUT TP, r4
+        OUT TW, r3              ; (table 254: CHB + 2 (s0 + NC + 5), s0 = -2 - floor(q e))
+        LDI r3, (((64//CELL//CELL)*(H//(6//2))*6*65536)//GW)
+        LDI r4, 1
+        BEQ r7, r4, ftd2
+        SUB r3, r15, r3
+ftd2:   ST 12, r3
+        LDI r11, -6-5        ; ---- the chain table: m = -NC-5 .. NC+5
+        LDI r4, 172
+        OUT TP, r4
+ftc:    ADDI r1, r11, 0
+        CALL jcf                ; (r2 the row, r3 the column)
+        LDI r4, 6
+        MUL r4, r4, r2, 0
+        ADD r4, r4, r3
+        TBL r4, r4              ; its offset
+        CALL dec
+        ADDI r14, r4, 0
+        LD r2, 8
+        ADD r2, r13, r2         ; (du + m8 ...
+        LDI r3, 0
+        LDI r5, 2*GW*256
+        CALL wrp
+        OUT TW, r2              ;  ... in 0 .. 2 W)
+        LD r2, 9
+        ADD r2, r14, r2         ; (dv + m9 ...
+        LDI r3, -2*GH*256
+        LDI r5, 2*GH*256
+        CALL wrp
+        OUT TW, r2              ;  ... in -2 H .. 0)
+        ADDI r11, r11, 1
+        LDI r3, 6+6
+        BLT r11, r3, ftc
+ftst:   LDI r4, 80            ; ---- the static table: j = 0 .. NR, d = 0 .. NC
+        OUT TP, r4
+        LDI r10, 0              ; j
+fts1:   LDI r11, 0              ; d
+fts2:   LDI r4, (6//2)
+        ADDI r1, r10, 0
+        BLT r1, r4, fts3
+        LDI r1, 0
+fts3:   LDI r4, 6
+        ADDI r2, r11, 0
+        BLT r2, r4, fts4
+        LDI r2, 0
+fts4:   MUL r3, r4, r1, 0
+        ADD r3, r3, r2
+        TBL r4, r3              ; the offset: the copies at d = NC, j = NR their home hex's
+        CALL dec
+        LDI r3, 1
+        AND r6, r11, r3
+        XOR r6, r6, r3
+        ADD r5, r10, r10
+        ADD r5, r5, r6          ; the instance's centre: 2 j + (d even)
+        ADDI r5, r5, -1
+        LDI r3, (128//CELL)*(H//(6//2))
+        MUL r1, r3, r5, 0       ; (its top line, rows x 256)
+        ADD r2, r1, r4
+        LDI r3, -(256//CELL)*(H//(6//2))
+        LDI r5, 2*GH*256
+        ST 18, r5               ; (m18: 2 H x 256 for the lines)
+        CALL wrp
+        SUB r14, r2, r1         ; dv: the copy whose v lies in -h .. 2 H
+        ADDI r5, r11, 230
+        TBL r5, r5
+        ADD r2, r13, r5         ; u: its start x 256 + du ...
+        LDI r3, 1
+        AND r6, r11, r3
+        LDI r3, 0
+        BNE r6, r15, fts5
+        BEQ r11, r15, fts5
+        LDI r3, -((GW*256)//(3*6))         ; (even: + A to come)
+fts5:   LDI r5, 2*GW*256
+        ST 19, r5               ; (m19: 2 W x 256 for the lines)
+        CALL wrp                ; ... the copy in -t .. 2 W on every line
+        OUT TW, r2
+        OUT TW, r14
+        ADDI r11, r11, 1
+        LDI r3, 6+1
+        BLT r11, r3, fts2
+        ADDI r10, r10, 1
+        LDI r3, (6//2)+1
+        BLT r10, r3, fts1
+        END
+dec:    SHL r13, r4, 12         ; entry r4 (Dv 4096 + Du: the hex's offset, Du columns across, Dv half hexes down)
+        SAR r13, r13, 12        ;  -> r13 du, r4 dv
+        SUB r4, r4, r13
+        SAR r4, r4, 12
+        LD r0, 7
+        MUL r13, r0, r13, 0     ; du = Du KU
+        MUL r4, r12, r4, 0      ; dv = Dv KV
+        RET
+nrm:    BLT r9, r15, nr4        ; entry r1 into Du 0 .. 2 NC, Dv 0 .. 4 NR (at the full amount: a period of the mirror)
+        SHL r6, r1, 12
+        SAR r6, r6, 12
+        BGE r6, r15, nr1
+        ADDI r1, r1, 2*6
+nr1:    LDI r0, 2*6
+        BLT r6, r0, nr2
+        SUB r1, r1, r0
+nr2:    LDI r0, 4*(6//2)*4096
+        BGE r1, r15, nr3
+        ADD r1, r1, r0
+nr3:    BLT r1, r0, nr4
+        SUB r1, r1, r0
+nr4:    RET
+jcf:    LDI r3, 1               ; chain index r1 -> r2 its row (j0 + floor((sigma m + 1) / 2) mod NR), r3 its column (m mod NC)
+        BEQ r7, r3, jc1         ; (r7 the kind: m0 is already 3 in the commit)
+        SUB r2, r15, r1
+        JMP jc2
+jc1:    ADDI r2, r1, 0
+jc2:    ADDI r2, r2, 1
+        SAR r2, r2, 1
+        LD r3, 1
+        ADD r2, r2, r3
+        ADDI r2, r2, 8*(6//2)
+        LDI r3, (6//2)
+        DIV r4, r2, r3, 0
+        MUL r4, r3, r4, 0
+        SUB r2, r2, r4
+        ADDI r3, r1, 3*6
+        LDI r4, 6
+        DIV r5, r3, r4, 0
+        MUL r5, r4, r5, 0
+        SUB r3, r3, r5
+        RET
+wrp:    BGE r2, r3, wr1         ; r2 into r3 .. r3 + r5 (by r5)
+        ADD r2, r2, r5
+        JMP wrp
+wr1:    ADD r6, r3, r5
+wr2:    BLT r2, r6, wr3
+        SUB r2, r2, r5
+        JMP wr2
+wr3:    RET
+row:    LDI r15, 0
+        ST 15, r15              ; (no column shift)
+        IN r0, Y
+        LDI r2, (H//(6//2))
+        DIV r1, r0, r2, 0       ; the even hexes' row jE
+        MUL r3, r2, r1, 0
+        SUB r3, r0, r3
+        ADDI r3, r3, -(H//(6//2))//2   ; dy from their centre
+        ST 16, r3               ; (m16: dy, for the tile lines)
+        ADDI r4, r1, 0          ; the odd hexes' row jO = jE (+ 1 below the centre)
+        BLT r3, r15, rs1
+        ADDI r4, r4, 1
+rs1:    ABS r3, r3
+        LDI r2, ((2*GW*65536)//(3*6*(H//(6//2))))
+        MUL r11, r2, r3, 16     ; A (cells)
+        SHL r13, r11, 8
+        ST 21, r13              ; (m21: A x 256, for the tile lines)
+        SUB r12, r15, r13
+        LDI r2, (2*(6+1))
+        MUL r9, r2, r1, 0
+        ADDI r9, r9, 80       ; the even pieces' row in the table
+        MUL r8, r2, r4, 0
+        ADDI r8, r8, 80       ; the odd pieces'
+        SHL r7, r0, 8-CL2       ; v: the line (rows x 256)
+        LDI r14, 100            ; (no special column: never counts down to 0; a pair is < 0)
+        LD r2, 0
+        LDI r6, 3
+        BEQ r2, r6, c0
+        BNE r2, r15, rd
+        LD r1, 6                ; ---- a column slides: its pieces read the line y' = y - m6
+        SUB r0, r0, r1
+        LD r6, 9                ; r6: their v's addend (-m6 a: every copy of a hex the same offset)
+        BGE r0, r15, rv1
+        LDI r1, H
+        ADD r0, r0, r1
+        JMP rv2
+rv1:    LDI r1, H
+        BLT r0, r1, rv2
+        SUB r0, r0, r1
+rv2:    LD r4, 1
+        LDI r1, 1
+        AND r1, r4, r1
+        BEQ r1, r15, rv3
+        ADDI r0, r0, (H//(6//2))//2    ; (an odd column's rows: their centres h j)
+rv3:    LDI r2, (H//(6//2))
+        DIV r1, r0, r2, 0
+        LDI r2, (2*(6+1))
+        MUL r5, r2, r1, 0
+        ADDI r5, r5, 80       ; r5: its row in the table
+        ADDI r14, r4, 1         ; (the column: special)
+        JMP c0
+rd:     SUB r6, r4, r1          ; ---- a chain slides: (1 below the even centre)
+        ADD r1, r1, r4
+        LD r0, 6
+        ADD r1, r1, r0          ; zf = floor(2 (y - Y0 + H) / h) = jE + jO + NC - 2 j0 - 1
+        ADD r3, r3, r3
+        BNE r6, r15, rd0
+        LDI r0, (H//(6//2))
+        SUB r3, r0, r3          ; (2 y mod h: 2 (y - Y(l_a)) going down-right)
+rd0:    LDI r6, 1
+        BEQ r2, r6, rd1
+        LDI r0, (H//(6//2))
+        SUB r3, r3, r0          ; (up-right: 2 (y - Y(l_a)) - h)
+        LDI r4, 6-1
+        SUB r1, r4, r1          ; l_a = NC - 1 - zf
+        JMP rd2
+rd1:    ADDI r1, r1, -6      ; l_a = zf - NC
+rd2:    ADDI r4, r1, 2*6
+        LDI r6, 6
+rd3:    BLT r4, r6, rd4
+        SUB r4, r4, r6
+        JMP rd3
+rd4:    ADDI r14, r4, 1         ; dA = l_a mod NC: the first member column (special)
+        LDI r6, 0
+        ADDI r2, r4, -6+1
+        BNE r2, r15, rd5
+        LDI r14, 1              ; (dA = NC - 1: column 0 at the left is one too)
+        LDI r6, 1
+rd5:    LDI r0, ((GW*256)//6)
+        MUL r0, r0, r4, 0
+        LDI r2, ((GW*256)//(3*6))
+        ADD r0, r0, r2          ; dA's centre (cells x 256)
+        LD r2, 12
+        MUL r2, r2, r3, 16
+        SUB r0, r0, r2          ; X0: where the chain's coordinate is l_a on this line
+        LD r2, 11
+        ADD r3, r0, r2          ; r3: the first cut
+        LDI r2, 254
+        TBL r2, r2
+        ADD r2, r2, r1
+        ADD r2, r2, r1          ; r2: the first chain entry
+        ST 8, r2                ; (kept in m8 m9, free in a chain's rows, for the copies a screen left or right)
+        ST 9, r3
+c0:     ADDI r14, r14, -1
+        BEQ r14, r15, s0
+        TBL r4, r9
+        OUT U0, r4
+        ADDI r1, r9, 1
+        TBL r4, r1
+        ADD r4, r4, r7
+        BGE r4, r15, c0v
+        LD r0, 18
+        ADD r4, r4, r0
+c0v:    OUT V0, r4
+        LDI r10, 1              ; ---- the columns d = 1 .. NC
+cl:     ADDI r1, r10, 230
+        TBL r0, r1              ; its start at A = 0 (cells x 256) ...
+        LDI r1, 1
+        AND r1, r10, r1
+        ADDI r4, r13, 0         ; (even: + A, its pieces in row r9 ...
+        ADDI r11, r9, 0
+        BEQ r1, r15, cl1
+        ADDI r4, r12, 0         ;  odd: - A, row r8)
+        ADDI r11, r8, 0
+cl1:    ADD r0, r0, r4
+        SAR r0, r0, 8
+        LDI r1, GW
+        BGE r0, r1, cend        ; (column NC: past the screen's end)
+        ADDI r0, r0, 12288      ; ... its header
+        ADD r1, r11, r10
+        ADD r1, r1, r10         ; its pieces' entry: row + 2 d
+        ADDI r14, r14, -1
+        BEQ r14, r15, cs
+        CALL em
+cn:     ADDI r10, r10, 1
+        LDI r1, 6+1
+        BLT r10, r1, cl
+        JMP cend
+cs:     LDI r1, 6               ; (the special column)
+        BEQ r10, r1, s6
+        ADDI r14, r10, 0
+        CALL spc
+        BGE r14, r15, cn
+        ADDI r10, r10, 1        ; (a pair: on after the next column)
+        JMP cn
+cend:   END
+line:   LDI r15, 0              ; ---- the tile lines: the grid's (the windows stay; the picture slides) --
+        LD r13, 21              ;  in LINE: a longer ROW would delay the next fetch's start, cutting fetches on the LCD
+        SUB r12, r15, r13
+        LD r1, 16
+        ADD r1, r1, r1          ; r9: the columns whose pieces are dark -- a flat top or bottom within 2 lines
+        ADDI r1, r1, 1          ;  (|2 dy + 1| < 4: the odd ones, 1; >= h - 3: the even ones, 0); else none, -1
+        ABS r1, r1
+        LDI r9, 1
+        LDI r2, 4
+        BLT r1, r2, hgo
+        LDI r9, 0
+        LDI r2, (H//(6//2))-3
+        BGE r1, r2, hgo
+        LDI r9, -1
+hgo:    LDI r6, 32768           ; (S's flag ...
+        SHL r5, r6, 3           ;  ... back's)
+        LDI r7, W
+        BNE r9, r15, hl0
+        OUT CL, r6              ; (column 0 dark from the line's start)
+        CLM 17                  ; (the light)
+hl0:    LDI r14, 1              ; each border d = 1 .. NC: its column's start (the fetch's, x 256 +- A)
+        LDI r10, 1
+hl1:    ADDI r1, r14, 230
+        TBL r1, r1
+        AND r2, r14, r10
+        ADD r1, r1, r13
+        BEQ r2, r15, hl2
+        ADD r1, r1, r12
+        ADD r1, r1, r12
+hl2:    SAR r1, r1, 8-CL2
+        BGE r1, r7, hend
+        XOR r3, r2, r9
+        BEQ r3, r10, hl3        ; (the column before dark: in force already)
+        ADDI r4, r1, -2
+        OR r4, r4, r6
+        OUT CL, r4              ; dark from x - 2 ...
+        CLM 17                  ; (the light)
+hl3:    BEQ r2, r9, hl4         ; (this column dark: on to its end)
+        ADDI r4, r1, 2
+        OR r4, r4, r5
+        OUT CL, r4              ; ... the light back at x + 2
+hl4:    ADDI r14, r14, 1
+        LDI r4, 6+1
+        BLT r14, r4, hl1
+hend:   END
+em:     OUT FL, r0          ; (r0 the header, r4 the u addend +- A, r1 the pieces' entry)
+        TBL r0, r1
+        ADD r4, r4, r0
+        BGE r4, r15, emu
+        LD r0, 19
+        ADD r4, r4, r0
+emu:    OUT FL, r4
+        ADDI r1, r1, 1
+        TBL r4, r1
+        ADD r4, r4, r7
+        BGE r4, r15, emv
+        LD r0, 18
+        ADD r4, r4, r0
+emv:    OUT FL, r4
+        RET
+s0:     LDI r14, 0              ; (column 0 special)
+        CALL spc
+        LDI r10, 1
+        BGE r14, r15, cl
+        LDI r14, 5              ; (a chain from column 0: its wrapped copy at the right is in it too)
+        LDI r10, 2
+        JMP cl
+s6:     LD r1, 0
+        BNE r1, r15, s6c
+        LDI r14, 6
+        CALL spc
+        JMP cend
+s6c:    CALL sdr
+        JMP cend
+spc:    LD r1, 0
+        BNE r1, r15, sdg0
+        ADD r7, r7, r6          ; ---- a column slides: column r14's piece from its row r5, v + r6
+        BEQ r14, r15, sva
+        OUT FL, r0
+sva:    ADD r1, r5, r14
+        ADD r1, r1, r14
+        TBL r4, r1
+        BEQ r14, r15, sv1       ; (column 0: no zigzag)
+        LDI r0, 1
+        AND r0, r14, r0
+        BNE r0, r15, sv0
+        ADD r4, r4, r13         ; (even: + A)
+        JMP sv1
+sv0:    ADD r4, r4, r12         ; (odd: - A)
+sv1:    BGE r4, r15, sv3
+        LD r0, 19
+        ADD r4, r4, r0
+sv3:    BNE r14, r15, sv4
+        OUT U0, r4
+        JMP sv5
+sv4:    OUT FL, r4
+sv5:    ADDI r1, r1, 1
+        TBL r4, r1
+        ADD r4, r4, r7
+        LD r0, 18
+        BGE r4, r15, sv6
+        ADD r4, r4, r0
+sv6:    BLT r4, r0, sv7
+        SUB r4, r4, r0
+sv7:    SUB r7, r7, r6
+        BNE r14, r15, sv8
+        OUT V0, r4
+        LDI r14, 6           ; (column 0: its wrapped copy at the right is the column too)
+        RET
+sv8:    OUT FL, r4
+        LDI r14, 100
+        RET
+sdg0:   BNE r14, r15, sdg
+        LDI r0, 12288           ; (column 0 starts at 0)
+sdg:    BEQ r6, r15, g2
+        LD r4, 20          ; (column 0 alone: this copy a screen to the left)
+        SUB r3, r3, r4
+        LDI r1, 230+1
+        TBL r1, r1
+        ADD r1, r1, r12         ; (to column 1's start, x 256)
+        JMP gx
+g2:     LDI r4, 6-1          ; (a pair: to the start of the column after the second; GW past the last)
+        LD r1, 20
+        BEQ r14, r4, gx
+        ADDI r1, r14, 230+2
+        TBL r1, r1
+        LDI r4, 1
+        AND r4, r14, r4
+        BNE r4, r15, g3
+        ADD r1, r1, r13
+        JMP g4
+g3:     ADD r1, r1, r12
+g4:     LD r4, 20
+        MIN r1, r1, r4
+gx:     LDI r4, 12288
+        BEQ r0, r4, gy
+        OUT FL, r0              ; (the header, unless at 0)
+gy:     SUB r0, r0, r4
+        ADDI r6, r0, 1
+        SHL r6, r6, 8           ; (xs + 1) x 256
+        ADDI r1, r1, -256       ; (xe - 1) x 256
+        LDI r0, (((GW*256)//6)+((64//CELL//CELL)*(H//(6//2))*(H//(6//2))*6)//GW)
+        LD r14, 19
+ga:     BLT r6, r3, gb          ; the chain entry whose cut is past xs + 1
+        ADD r3, r3, r0
+        ADDI r2, r2, 2
+        JMP ga
+gb:     TBL r4, r2
+        ADD r4, r4, r6
+        ADDI r6, r6, -256       ; (0: the line's first piece)
+        ADDI r4, r4, -256
+gb0:    BGE r4, r15, gb1
+        ADD r4, r4, r14
+        JMP gb0
+gb1:    BLT r4, r14, gb2
+        SUB r4, r4, r14
+        JMP gb1
+gb2:    BNE r6, r15, gb3
+        OUT U0, r4
+        JMP gb4
+gb3:    OUT FL, r4
+gb4:    ADDI r4, r2, 1
+        TBL r4, r4
+        ADD r4, r4, r7
+        BGE r4, r15, gb5
+        LD r0, 18
+        ADD r4, r4, r0
+gb5:    LDI r0, (((GW*256)//6)+((64//CELL//CELL)*(H//(6//2))*(H//(6//2))*6)//GW)
+        BNE r6, r15, gb6
+        OUT V0, r4
+        JMP gs
+gb6:    OUT FL, r4
+gs:     BGE r3, r1, gd          ; ---- the cuts inside the band
+        SAR r4, r3, 8
+        ADDI r6, r4, 12288
+        OUT FL, r6
+        LDI r6, -256
+        AND r4, r3, r6
+        ADDI r2, r2, 2
+        TBL r6, r2
+        ADD r4, r4, r6
+gs0:    BGE r4, r15, gs1
+        ADD r4, r4, r14
+        JMP gs0
+gs1:    BLT r4, r14, gs2
+        SUB r4, r4, r14
+        JMP gs1
+gs2:    OUT FL, r4
+        ADDI r4, r2, 1
+        TBL r4, r4
+        ADD r4, r4, r7
+        BGE r4, r15, gs3
+        LD r6, 18
+        ADD r4, r4, r6
+gs3:    OUT FL, r4
+        ADD r3, r3, r0
+        JMP gs
+gd:     LDI r4, 4*((GW*256)//(3*6))
+        BGE r1, r4, gd1
+        LD r2, 8                ; (column 0 alone: the chain state back for the pair at the right)
+        LD r3, 9
+        LDI r14, 6-1
+        LDI r6, 0
+        RET
+gd1:    LDI r14, -101           ; (a pair: on after the next column)
+        RET
+sdr:    LD r2, 8                ; (column 0's wrapped copy at the right: the chain a screen to the right)
+        LD r3, 9
+        LD r1, 20          ; (it runs to the screen's end)
+        ADD r3, r3, r1
+        JMP gx

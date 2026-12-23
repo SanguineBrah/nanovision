@@ -1,0 +1,85 @@
+; Rows: concertina -- the picture's row spacing ripples: bands bunch up and spread out like bellows (never
+; folding over), lit by how bunched they are; the treble deepens it, the beat pushes it along.
+; P0 wavelength (phase a line)   P1 depth (x 256 of a full fold: < 1)   P2 speed   P3 treble   P12 / P13 music
+; P15 amount. Ranges: discernible at the weakest (calm energy: 62 % of 170 = 41 % of a fold, waves of
+; <= 330 lines, always travelling), never overboard at the strongest (82 % of a fold).
+.rows
+.p 0 260
+.p 1 185
+.p 2 450
+.p 3 60
+.p 15 256
+.walk 0 200*1080//H 450*1080//H 1
+.walk 1 170 200 1
+.walk 2 250 800 8
+.walk 3 0 80 0
+frame:  LDI r14, 3
+        OUT FETCH, r14          ; (mirrored repeat: no seams where the edges meet)
+        LDI r14, 0
+        OUT CW, r14
+        OUT CH, r14             ; (the whole picture: no chamber)
+        LDI r14, 1
+        SHL r14, r14, 16
+        ST 14, r14
+        LDI r14, 0
+        ST 15, r14
+        IN r2, P2
+        SHL r2, r2, 8
+        SAR r2, r2, 8
+        IN r3, P13
+        SHR r3, r3, 8
+        ADDI r3, r3, 128
+        MUL r2, r2, r3, 7       ; (the beat pushes)
+        LD r1, 0
+        ADD r1, r1, r2
+        ST 0, r1                ; m0: phase
+        IN r4, P1
+        IN r5, P12
+        LDI r6, 255
+        AND r5, r5, r6          ; treble
+        IN r6, P3
+        MUL r5, r5, r6, 8
+        ADD r4, r4, r5
+        LDI r6, 210
+        MIN r4, r4, r6          ; (below a full fold: at most 82 %)
+        IN r7, P15
+        MUL r4, r4, r7, 8
+        ST 1, r4                ; m1: depth now (x 256)
+        LDI r1, 0
+        OUT U0, r1
+        OUT DVC, r1
+        LDI r1, 1
+        SHL r1, r1, 16
+        OUT DUC, r1
+        END
+row:    IN r9, Y
+        IN r2, P0
+        MUL r3, r9, r2, 0
+        LD r4, 0
+        ADD r3, r3, r4
+        SIN r5, r3              ; sin (x 32385)
+        LD r6, 1
+        MUL r5, r5, r6, 8       ; x depth
+        LDI r7, 41722           ; 65536 x 256 / (2 pi x 64) ...
+        DIV r8, r7, r2, 0       ; ... / wavelength: the amplitude (lines x 256) that just folds
+        MUL r5, r5, r8, 15
+        SHL r10, r9, 8-CL2
+        ADDI r10, r10, 128//CELL
+        SAR r6, r5, CL2         ; (signed: lines -> rows)
+        ADD r10, r10, r6        ; the line + the ripple (rows x 256)
+        OUT V0, r10
+        END
+line:   IN r9, Y
+        IN r2, P0
+        MUL r3, r9, r2, 0
+        LD r4, 0
+        ADD r3, r3, r4
+        ADDI r3, r3, -16384         ; (a quarter turn back: the SIN gives -cos)
+        SIN r5, r3              ; -cos: how bunched
+        LD r6, 1
+        MUL r5, r5, r6, 8
+        LDI r7, 96
+        MUL r5, r5, r7, 15
+        LDI r6, 256
+        SUB r5, r6, r5          ; bunched: darker, spread: lighter
+.use light

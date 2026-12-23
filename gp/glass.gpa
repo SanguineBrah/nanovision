@@ -1,0 +1,91 @@
+; Rows: a glass rod -- the drum as a cylinder of glass: the picture behind it seen through it, inverted and
+; magnified through the middle, squeezed to the rim, which catches the light (Fresnel). Travels as the drum; while
+; it moves its camera holds (optics: the picture behind stays put). Table 0 .. 127: asin (/ (pi/2), x 65535); 128 .. 255: the glass's light (rim > 1).
+; P0 axis (row)   P1 radius (rows)   P2 camera   P3 travel (0 parked)   P4 magnification (/ 256)   P15 amount
+.rows
+.p 0 135
+.p 1 115
+.p 2 32
+.p 3 0
+.p 4 256
+.p 15 256
+.walk 4 128 384 0
+.table 0 0 329 657 986 1314 1643 1972 2301 2630 2959 3289 3618 3948 4278 4609 4939
+.table 16 5270 5601 5933 6265 6598 6931 7264 7598 7932 8267 8602 8938 9275 9612 9949 10288
+.table 32 10627 10967 11307 11649 11991 12334 12678 13022 13368 13715 14062 14411 14760 15111 15463 15816
+.table 48 16170 16526 16883 17241 17600 17961 18323 18687 19052 19419 19787 20157 20529 20903 21278 21656
+.table 64 22035 22416 22800 23185 23573 23963 24356 24751 25148 25548 25951 26357 26765 27177 27592 28010
+.table 80 28431 28856 29284 29716 30152 30592 31036 31485 31938 32396 32859 33328 33801 34281 34766 35258
+.table 96 35756 36262 36774 37295 37823 38361 38907 39464 40031 40609 41199 41802 42419 43051 43700 44366
+.table 112 45053 45761 46493 47252 48043 48868 49734 50648 51618 52659 53789 55036 56449 58121 60296 65535
+.table 128 230 230 230 230 230 230 230 230 230 230 230 230 230 230 230 230
+.table 144 230 230 230 230 230 230 230 230 230 230 230 230 230 230 230 230
+.table 160 230 230 230 230 230 230 230 230 230 230 230 230 230 231 231 231
+.table 176 231 231 231 231 231 231 232 232 232 232 233 233 233 233 234 234
+.table 192 235 235 236 236 237 237 238 239 239 240 241 242 243 244 245 246
+.table 208 247 249 250 252 253 255 257 259 261 263 265 268 270 273 276 279
+.table 224 282 286 289 293 297 301 305 310 314 319 325 330 336 342 348 355
+.table 240 362 369 376 384 393 401 410 420 429 439 450 461 473 485 497 510
+frame:  LDI r14, 1
+        OUT FETCH, r14          ; (rows: the plain repeat -- the mirrored one turns the surface backwards in its
+                                ;  mirrored half; columns mirrored)
+        LDI r14, 0
+        OUT CW, r14
+        OUT CH, r14             ; (the whole picture: no chamber)
+        LDI r14, 1
+        SHL r14, r14, 16
+        ST 14, r14              ; m14: the column scale handed to the column program (x 65536): 1
+        LDI r14, 0
+        ST 15, r14              ; m15: the column shift (px x 256): 0 -- set per line by programs that move columns
+        LDI r14, GH
+        SHL r14, r14, 8
+        ST 5, r14               ; m5: the camera's period (rows x 256): the plain repeat's GH
+.use drumframe
+        END
+droll:  JMP dcam_u0              ; (moving: the camera holds -- the picture behind the glass stays put, so the
+                                ;  inverted picture streams through it at (1 + m) / m x the rod's speed)
+row:    IN r9, Y
+        SHR r1, r9, CL2         ; (the line's own row: plain)
+        SHL r10, r1, 8
+        SHL r2, r9, 8-CL2
+        ADDI r2, r2, 128//CELL        ; the line (rows x 256): vertical motion line-precise
+        LD r3, 1
+        SUB r2, r2, r3          ; d = the line - c (x 256)
+        ABS r4, r2
+        LD r5, 3
+        BGE r4, r5, dplain
+        DIV r6, r4, r5, 7       ; |d| / R x 128
+        LDI r7, 127
+        MIN r6, r6, r7
+        TBL r6, r6              ; asin
+        LD r7, 2
+        MUL r6, r7, r6, 16      ; R' asin (x 256)
+        IN r7, P4
+        MUL r6, r6, r7, 8       ; x the magnification
+        LDI r7, 0
+        BLT r2, r7, dpos        ; (inverted: the far side shows below the centre)
+        SUB r6, r7, r6
+dpos:   ADD r10, r3, r6
+        LD r7, 4
+        ADD r10, r10, r7        ; F = c +- R' asin + camera
+dplain: LDI r11, 0
+        LDI r13, 0
+        LDI r12, 1
+        SHL r12, r12, 16
+.use rowout
+line:   IN r1, Y
+        SHL r1, r1, 8-CL2
+        ADDI r1, r1, 128//CELL  ; the line (rows x 256)
+        LD r2, 1
+        SUB r1, r1, r2
+        ABS r1, r1
+        LD r3, 3
+        LDI r5, 256
+        BGE r1, r3, dlit
+        DIV r6, r1, r3, 7
+        LDI r7, 127
+        MIN r6, r6, r7
+        ADDI r6, r6, 128
+        TBL r5, r6              ; the light
+dlit:
+.use light

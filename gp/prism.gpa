@@ -1,0 +1,782 @@
+; Rows: prism -- a kaleidoscope of three mirrors: the classic triangular tube, the
+; plane tiled by equilateral triangles, each the base triangle's picture reflected (radial is the two-mirror
+; mandala, kaleido the square tube). The mirror lines are three families (normals n0, n1, n2 at 120 degrees);
+; t_i = n_i . (p - c) / h + (1/3, 1/3, -2/3), h the triangles' height (the centre c the base triangle's
+; centroid); the corners are where all three t are whole, labelled (t0 - t1) mod 3, and every triangle maps its
+; corners onto the base's A0, A1, A2 by label (an affine map: up triangles t - k barycentric, down 1 - (t - k)).
+; Six maps (up / down x the label turn); a line crossing a mirror changes the map, the source point continuous.
+; The mirrors at 0 or 30 degrees: then every line repeats along x, its period a whole number of cells (h
+; rounded to it) -- the fetch list carries one period (4 or 6 mirrors: the row's start by the barycentric form,
+; then mirror by mirror) and the columns repeat it (PERIOD, pixel-exact), so it pairs with cols_plain alone.
+; Fixed while it shows; a round vignette about the centre. The amount grows the triangles and eases the
+; picture's turn, zoom and point back to plain: at 0 the base triangle holds the screen (the identity), and the
+; mirrors close in from outside as it rises.
+; P0 the picture's turn (phase)   P1 zoom (x 256)   P2 the triangles' height (px)   P3 the mirrors' angle (its
+; top bit: 0 / 30 degrees)   P4 / P5 the centre (/ 256 of the screen)   P6 / P7 the picture's point at it
+; (/ 256)   P14 vignette   P15 amount
+; m0 cx (the frame's; then 1 at amount 0)  m1 cy (px / lines)  m2 the period's end (px x 256, < 1916 px)  m3 PERIOD  m4 / m5 the wrap ranges
+; m6 / m7 the light's DS / DDS  m8 cx^2  m9 V a (the vignette)  m10 the entries' header  m11 FOLD
+; m12 / m13 t0 / t1 at x = 0, dy = 0 (x 65536)
+; Table: 0 .. 101 the six maps, 17 each: {DU, DV (x 65536 a cell); across family 0 / 1 / 2: the next map
+; (table index) and its DU, DV less these; the source in the map's triangle F + G0 (t0 - k0) + G1 (t1 - k1):
+; Fu, G0u, G1u, Fv, G0v, G1v (cells x 256)} -- up 0 .. 50 by label turn q, down 51 .. 101; 102 .. 110 the
+; families, 3 each {the spacing along a line (px x 256), a, b (t's rate a px / a line, x 2^24)}; 111 .. 117
+; the walk between lines {the three next mirrors (px x 256), the map's u and v at x = 0 (its intercepts), the
+; map, the list's end}; 118 .. 166 / 167 .. 215 the bands' staged lists (by parity): {the end, the band's
+; start U, V, DU, DV, U, V (its first row), then {header, U, V, DU, DV, U, V} x 6}; 208 .. 213 A0 .. A2 {u, v}
+; (the frame's, before the staging); 216 .. 227 each map's u, v over CELL lines (at the map's index / 8).
+; Row mode: the fetch once a grid row (lines 0, 1, 5, 9 .. -- 2 x 2 cells: every other line). A band is 4 lines,
+; one 4 x 4 row or two 2 x 2 ones: its list worked out once (at its last line), the first of two rows the same
+; cells, each U, V less its map's step (radial's way); the band's four
+; lines work out the next band (its start and a mirror, three, one, one) and each row's list is written on the
+; line before its fetch (handed over) -- or, 2 x 2, the second row's on its own fetch line.
+.rows
+.p 0 0
+.p 1 256
+.p 2 300*H//1080
+.p 3 0
+.p 4 128
+.p 5 128
+.p 6 128
+.p 7 128
+.p 14 3
+.p 15 256
+.walk 0 -32768 32767 0
+.walk 1 160 384 0
+.walk 2 248*H//1080 420*H//1080 0
+.walk 3 -32768 32767 0
+.walk 4 80 176 0
+.walk 5 80 176 0
+.walk 6 0 255 0
+.walk 7 0 255 0
+.walk 14 0 6 0
+frame:  LDI r14, 7
+        OUT FETCH, r14          ; (mirrored repeat both ways; row mode: the fetch once a grid row)
+        LDI r0, 0
+        OUT CW, r0
+        OUT CH, r0
+        LDI r14, 1
+        SHL r14, r14, 16
+        ST 14, r14              ; m14: the column scale handed on: 1
+        ST 15, r0               ; m15: the column shift: 0
+        IN r15, P15             ; a: the amount
+        IN r1, P4
+        LDI r2, W
+        MUL r1, r2, r1, 8
+        ST 0, r1                ; cx (px)
+        IN r2, P5
+        LDI r3, H
+        MUL r2, r3, r2, 8
+        ST 1, r2                ; cy (lines)
+        IN r11, P2              ; h: 248 .. 420 px at 1080 lines (scaled by H), / the amount (at 0: 6000 -- the base triangle's inner circle
+        LDI r1, 248*H//1080             ;  past the screen's corners)
+        MAX r11, r11, r1
+        LDI r1, 420*H//1080
+        MIN r11, r11, r1
+        DIV r11, r11, r15, 8
+        LDI r1, 6000
+        MIN r11, r11, r1
+        IN r1, P3
+        SHR r1, r1, 15
+        BNE r1, r0, fth30
+        ADDI r2, r11, CELL//4   ; 0 degrees (family 0 upright): h = CELL Pc / 2, the period 2 h = Pc cells; the spacing
+        SHR r2, r2, CL2-1       ;  along a line: h, 2 h, 2 h
+        SHL r3, r2, 7+CL2
+        SHL r4, r2, 8+CL2
+        ADD r5, r4, r0
+        SHL r6, r2, CL2         ; (the period, px)
+        SHL r7, r2, 3+CL2       ; (h x 16)
+        LDI r12, 0              ; (theta)
+        JMP fth
+fth30:  LDI r2, 18919           ; 30 degrees (family 2 level): h = sqrt 3 CELL m / 2, the period 3 sides = 3 m cells; the
+        MUL r2, r2, r11, 14+CL2 ;  spacing: the side (CELL m px), the side, never
+        LDI r3, 1
+        MAX r2, r2, r3
+        SHL r3, r2, 8+CL2
+        ADD r4, r3, r0
+        LDI r5, 0
+        LDI r6, 3*CELL
+        MUL r6, r6, r2, 0
+        LDI r7, 14189
+        MUL r7, r7, r2, 10-CL2  ; (h x 16 = 14189 CELL m / 1024, for either cell size)
+        LDI r12, 5461
+fth:    LDI r1, W-CELL         ; the walk's end: the period, or the line
+        MIN r1, r6, r1
+        SHL r1, r1, 8
+        ST 2, r1
+        ST 3, r6                ; the columns: the period repeated -- or the line plain (mirrored, as cols_plain)
+        LDI r1, 1
+        LDI r2, W
+        BLT r6, r2, fth2
+        ST 3, r2
+        LDI r1, 2
+fth2:   ST 11, r1
+        LDI r10, 65536          ; a_i = 2^32 / spacing (family 0 rising, 1 falling; 2 = -(0 + 1): the t's sum 0)
+        DIV r8, r10, r3, 16
+        DIV r9, r10, r4, 16
+        SUB r9, r0, r9
+        ADD r10, r8, r9
+        SUB r10, r0, r10
+        LDI r11, 102
+        OUT TP, r11
+        OUT TW, r3
+        OUT TW, r8
+        ADD r11, r8, r0         ; (a0, a1 kept for the t's at x = 0)
+        ADD r13, r9, r0
+        ADD r14, r12, r0        ; n0 = (cos, sin) theta, n1 at theta + 120 degrees (x 32768)
+        CALL psin
+        ADD r2, r14, r0
+        LDI r9, 16384
+        ADD r14, r12, r9
+        CALL psin
+        ADD r1, r14, r0
+        LDI r9, 21845
+        ADD r12, r12, r9
+        ADD r14, r12, r0
+        CALL psin
+        ADD r9, r14, r0         ; (sin, cos of n1 in r9, r8 for now)
+        ADD r3, r9, r0
+        LDI r9, 16384
+        ADD r14, r12, r9
+        CALL psin
+        ADD r8, r14, r0
+        ADD r9, r3, r0
+        DIV r3, r2, r7, 13      ; b_i = n_iy / h (x 2^24)
+        OUT TW, r3              ; (b0)
+        DIV r6, r9, r7, 13
+        LDI r12, 105
+        OUT TP, r12
+        OUT TW, r4
+        OUT TW, r13
+        OUT TW, r6
+        OUT TW, r5
+        ADD r12, r11, r13
+        SUB r12, r0, r12
+        OUT TW, r12
+        ADD r12, r3, r6
+        SUB r12, r0, r12
+        OUT TW, r12
+        LD r10, 0               ; t0, t1 at x = 0, dy = 0: 1/3 - a cx
+        MUL r12, r11, r10, 8
+        LDI r14, 21845
+        SUB r12, r14, r12
+        ST 12, r12
+        MUL r12, r13, r10, 8
+        SUB r12, r14, r12
+        ST 13, r12
+        ; the base corners about the centroid: 2 h / 3 along n0 (label 1), n1 (label 2), n2 (label 0), in px x 16;
+        ; A = S + M w, M = s R(rho) -- rho, the zoom and S eased by the amount (0: the identity)
+        ADD r3, r8, r0          ; (n1: cos r3, sin r4)
+        ADD r4, r9, r0
+        LDI r9, 43691
+        MUL r13, r9, r7, 16     ; (2 h / 3, x 16)
+        MUL r5, r1, r13, 15     ; w1
+        MUL r6, r2, r13, 15
+        MUL r7, r3, r13, 15     ; w2
+        MUL r11, r4, r13, 15
+        IN r12, P0              ; rho x a
+        SHL r12, r12, 8
+        SAR r12, r12, 8
+        MUL r12, r12, r15, 8
+        ADD r14, r12, r0
+        CALL psin
+        ADD r2, r14, r0         ; sin rho
+        LDI r9, 16384
+        ADD r14, r12, r9
+        CALL psin
+        ADD r1, r14, r0         ; cos rho
+        IN r3, P1               ; the zoom: 256 + (z - 256) a
+        LDI r4, 160
+        MAX r3, r3, r4
+        LDI r4, 384
+        MIN r3, r3, r4
+        ADDI r3, r3, -256
+        MUL r3, r3, r15, 8
+        ADDI r3, r3, 256
+        LDI r4, (1<<23)//CELL   ; ((1 << 24) / 2 is past 24 bits signed: 2 x 2 cells turned the picture over)
+        DIV r12, r4, r3, 1      ; s (x 65536 cells a px)
+        LD r3, 0                ; S = plain at the centre + a (the picture's point - it)
+        SHL r3, r3, 8-CL2
+        IN r4, P6
+        LDI r8, GW
+        MUL r4, r8, r4, 0
+        SUB r4, r4, r3
+        MUL r4, r4, r15, 8
+        ADD r3, r3, r4          ; (u, cells x 256)
+        LD r4, 1
+        SHL r4, r4, 8-CL2
+        IN r8, P7
+        LDI r9, GH
+        MUL r8, r9, r8, 0
+        SUB r8, r8, r4
+        MUL r8, r8, r15, 8
+        ADD r4, r4, r8          ; (v, rows x 256)
+        LDI r9, 208
+        OUT TP, r9
+        ADD r8, r5, r7          ; A0: w0 = -(w1 + w2)
+        SUB r8, r0, r8
+        ADD r9, r6, r11
+        SUB r9, r0, r9
+        CALL corner
+        ADD r8, r5, r0          ; A1
+        ADD r9, r6, r0
+        CALL corner
+        ADD r8, r7, r0          ; A2
+        ADD r9, r11, r0
+        CALL corner
+        ; the six maps g = 3 (down) + q: corners' labels -- up (q + 1, q - 1, q), down (q - 1, q + 1, q); the
+        ; along-line rate e sum a_j A(l_j) (e: up 1, down -1); across family 0 / 1 the other orientation's map with
+        ; q + / - the family's sign along the line (not the orientation's: three crossings at a corner come out
+        ; right in any order), across family 2 its q; the source: up A(l2) + (A(l0) - A(l2)) f0 + (A(l1) - A(l2))
+        ; f1, down A(l0) + A(l1) - A(l2) - the same (f = t - k)
+        LDI r11, 0              ; (g)
+frg:    SHL r1, r11, 4          ; (its record: 17 g)
+        ADD r1, r1, r11
+        OUT TP, r1
+        ADD r1, r11, r0         ; q
+        LDI r2, 1               ; e
+        LDI r12, 51             ; (the other orientation's maps)
+        LDI r3, 3
+        BLT r11, r3, frg1
+        SUB r1, r11, r3
+        LDI r2, -1
+        LDI r12, 0
+frg1:   ADDI r3, r1, 1          ; q + 1
+        LDI r4, 3
+        BLT r3, r4, frg2
+        LDI r3, 0
+frg2:   ADDI r4, r1, -1         ; q - 1
+        BGE r4, r0, frg3
+        LDI r4, 2
+frg3:   LDI r6, 103
+        TBL r6, r6
+        ADD r13, r4, r0
+        BLT r6, r0, frg5
+        ADD r13, r3, r0
+frg5:   LDI r6, 106
+        TBL r6, r6
+        ADD r14, r3, r0
+        BLT r6, r0, frg6
+        ADD r14, r4, r0
+frg6:   BLT r0, r2, frg4
+        ADD r5, r3, r0          ; (down: swapped)
+        ADD r3, r4, r0
+        ADD r4, r5, r0
+frg4:   SHL r3, r3, 1           ; (their A: 208 + 2 l)
+        ADDI r3, r3, 208
+        SHL r4, r4, 1
+        ADDI r4, r4, 208
+        SHL r5, r1, 1
+        ADDI r5, r5, 208
+        LDI r6, 103
+        TBL r7, r6
+        TBL r8, r3
+        MUL r9, r8, r7, 16-CL2
+        ADDI r8, r3, 1
+        TBL r8, r8
+        MUL r10, r8, r7, 16-CL2
+        ADDI r6, r6, 3
+        TBL r7, r6
+        TBL r8, r4
+        MUL r8, r8, r7, 16-CL2
+        ADD r9, r9, r8
+        ADDI r8, r4, 1
+        TBL r8, r8
+        MUL r8, r8, r7, 16-CL2
+        ADD r10, r10, r8
+        ADDI r6, r6, 3
+        TBL r7, r6
+        TBL r8, r5
+        MUL r8, r8, r7, 16-CL2
+        ADD r9, r9, r8
+        ADDI r8, r5, 1
+        TBL r8, r8
+        MUL r8, r8, r7, 16-CL2
+        ADD r10, r10, r8
+        MUL r9, r9, r2, 0
+        MUL r10, r10, r2, 0
+        OUT TW, r9              ; DU
+        OUT TW, r10             ; DV
+        SHL r6, r13, 4          ; (the next maps: 17 q', their steps filled in below)
+        ADD r6, r6, r13
+        ADD r6, r6, r12
+        OUT TW, r6
+        OUT TW, r0
+        OUT TW, r0
+        SHL r6, r14, 4
+        ADD r6, r6, r14
+        ADD r6, r6, r12
+        OUT TW, r6
+        OUT TW, r0
+        OUT TW, r0
+        SHL r6, r1, 4
+        ADD r6, r6, r1
+        ADD r6, r6, r12
+        OUT TW, r6
+        OUT TW, r0
+        OUT TW, r0
+        LDI r12, 2              ; the source: F, G0, G1 (u, then v); and the map's u, v over CELL lines, G0 b0 + G1 b1
+frgs:   TBL r6, r5
+        TBL r7, r3
+        SUB r7, r7, r6
+        TBL r8, r4
+        SUB r8, r8, r6
+        BLT r0, r2, frg7
+        ADD r6, r6, r7
+        ADD r6, r6, r8
+frg7:   MUL r7, r7, r2, 0
+        MUL r8, r8, r2, 0
+        OUT TW, r6
+        OUT TW, r7
+        OUT TW, r8
+        LDI r9, 104
+        TBL r9, r9
+        MUL r7, r7, r9, 24-CL2
+        LDI r9, 107
+        TBL r9, r9
+        MUL r8, r8, r9, 24-CL2
+        ADD r14, r13, r0
+        ADD r13, r7, r8
+        ADDI r5, r5, 1
+        ADDI r3, r3, 1
+        ADDI r4, r4, 1
+        ADDI r12, r12, -1
+        BNE r12, r0, frgs
+        SHL r6, r11, 1          ; (216 + 2 g: u, v -- the map's index / 8)
+        ADDI r6, r6, 216
+        OUT TP, r6
+        OUT TW, r14
+        OUT TW, r13
+        ADDI r11, r11, 1
+        LDI r6, 6
+        BLT r11, r6, frg
+        LDI r11, 0              ; (each map's steps across: the next's DU, DV less its own)
+frs:    LDI r12, 0
+frs1:   ADD r1, r11, r12
+        ADDI r2, r1, 2
+        TBL r2, r2              ; (the next)
+        ADDI r3, r1, 3
+        OUT TP, r3
+        TBL r4, r2
+        TBL r5, r11
+        SUB r4, r4, r5
+        OUT TW, r4
+        ADDI r2, r2, 1
+        TBL r4, r2
+        ADDI r5, r11, 1
+        TBL r5, r5
+        SUB r4, r4, r5
+        OUT TW, r4
+        ADDI r12, r12, 3
+        LDI r1, 9
+        BLT r12, r1, frs1
+        ADDI r11, r11, 17
+        LDI r1, 102
+        BLT r11, r1, frs
+        LDI r1, 2*GW*256
+        ST 4, r1                ; (m4 / m5: the fetch's wrap ranges -- the mirrored 960 cells, 540 rows)
+        LDI r1, 2*GH*256
+        ST 5, r1
+        LDI r1, 61440
+        ST 10, r1               ; (m10: the entries' header, u v du dv)
+        LD r1, 0
+        MUL r1, r1, r1, 0
+        ST 8, r1                ; (m8: cx^2, the vignette's)
+        IN r1, P14              ; the vignette about the centre: DS = V (2 cx - 1), DDS = -512 V (x the amount)
+        MUL r1, r1, r15, 8
+        ST 9, r1
+        LD r2, 0
+        SHL r2, r2, 1
+        ADDI r2, r2, -1
+        MUL r2, r2, r1, 0
+        ST 6, r2
+        LDI r2, -512
+        MUL r2, r2, r1, 0
+        ST 7, r2
+        LDI r1, 1               ; (m0: amount 0 -- the fetch exactly plain; cx is done with)
+        BEQ r15, r0, fid
+        LDI r1, 0
+fid:    ST 0, r1
+        LDI r1, 0               ; bands 0 and 1 staged here (nothing before them), row 0's list out (line 0 writes
+        LDI r14, 6              ;  none), then band 2's start and a mirror (band 0's place: done with)
+        CALL rstart
+        LDI r1, 1
+        LDI r14, 6
+        CALL rstart
+        LDI r1, 0
+        CALL rout
+        LDI r1, 2
+        LDI r14, 1
+        CALL rstart
+        END
+corner: MUL r10, r1, r8, 15     ; (subroutine: the corner at w = (r8, r9) -- A = S + s R(rho) w -> its u, v)
+        MUL r14, r2, r9, 15
+        SUB r10, r10, r14
+        MUL r10, r12, r10, 12
+        ADD r10, r10, r3
+        OUT TW, r10
+        MUL r10, r2, r8, 15
+        MUL r14, r1, r9, 15
+        ADD r10, r10, r14
+        MUL r10, r12, r10, 12
+        ADD r10, r10, r4
+        OUT TW, r10
+        RET
+psin:   LDI r9, 65535           ; (subroutine: sin of the phase r14 (65536 a turn) -> r14, x 32768, to ~1 / 10000;
+        AND r14, r14, r9        ;  uses r8 .. r10 -- as radial's)
+        SHR r10, r14, 14
+        LDI r9, 16383
+        AND r14, r14, r9
+        LDI r9, 1
+        AND r9, r10, r9
+        BEQ r9, r0, ps1
+        LDI r9, 16384
+        SUB r14, r9, r14
+ps1:    MUL r9, r14, r14, 14
+        LDI r8, 1184
+        MUL r8, r8, r9, 14
+        ADDI r8, r8, -10534
+        MUL r8, r8, r9, 14
+        ADDI r8, r8, 16000
+        ADDI r8, r8, 9733
+        MUL r14, r8, r14, 13
+        LDI r9, 2
+        BLT r10, r9, ps2
+        SUB r14, r0, r14
+ps2:    RET
+row:    IN r1, Y                ; the line y: 0 -- none (the frame wrote row 0's list and worked out band 2's start
+        LDI r0, 0               ;  and a mirror; amount 0: its own row, plain); a fetch's (y % CELL = 1): its row's
+        BEQ r1, r0, row0        ;  list out first; then a piece of band y / 4 + 2 (1 / 1 / 3 / 1 mirrors by y & 3;
+        LDI r2, CELL-1          ;  0: its start too, by a non-fetch line, so a fetch starts early in its line)
+        AND r2, r1, r2
+        LDI r3, 1
+        BNE r2, r3, rp0
+        IN r1, ROW
+        CALL rout
+        IN r1, Y
+rp0:    LDI r2, 3
+        AND r4, r1, r2
+        LDI r14, 1              ; (the mirrors by y & 3: 1 / 1 / 3 / 1)
+        LDI r5, 2
+        BNE r4, r5, rp2
+        LDI r14, 3
+rp2:    ADD r2, r4, r0          ; (r2 0: the start, then r14 mirrors)
+        SHR r1, r1, 2
+        ADDI r1, r1, 2
+        CALL rchunk
+rpx:    END
+row0:   LD r2, 0
+        BEQ r2, r0, rpx
+        CALL rout
+        END
+rout:   ADDI r2, r1, (4>>CL2)-1 ; (subroutine: row r1's list out -- its band's, by the band's parity; 2 x 2 cells:
+        SHR r2, r2, 2-CL2       ;  an odd row is its band's first, its U, V four words on)
+        LDI r3, 1
+        AND r2, r2, r3
+        LDI r3, 118
+        BEQ r2, r0, rf1
+        LDI r3, 167
+rf1:    LD r2, 0                ; (amount 0: its own row, plain)
+        BEQ r2, r0, rf2
+        SHL r1, r1, 8
+        OUT V0, r1
+        OUT U0, r0
+        LD r1, 14               ; (m14: 1, x 65536)
+        OUT DUC, r1
+        OUT DVC, r0
+        LDI r1, 4095
+        OUT FL, r1
+        RET
+rf2:    LDI r7, 2-CL2
+        AND r7, r1, r7
+        SHL r7, r7, 2
+        ADDI r7, r7, 1          ; (r7: U's place)
+        ADD r1, r3, r7          ; the band's start: {the end, U, V, DU, DV, U, V (its first row)}
+        TBL r2, r1
+        OUT U0, r2
+        ADDI r1, r1, 1
+        TBL r2, r1
+        OUT V0, r2
+        ADDI r1, r3, 3
+        TBL r2, r1
+        OUT DUC, r2
+        ADDI r1, r1, 1
+        TBL r2, r1
+        OUT DVC, r2
+        TBL r4, r3              ; (the list's end)
+        ADDI r5, r3, 7
+        BLT r5, r4, rf3
+        LDI r1, 4095            ; (none: an empty list -- else the last stays in force)
+        OUT FL, r1
+        RET
+rf3:    TBL r1, r5              ; each entry {header, U, V, DU, DV, U, V}
+        OUT FL, r1
+        ADD r6, r5, r7
+        TBL r1, r6
+        OUT FL, r1
+        ADDI r6, r6, 1
+        TBL r1, r6
+        OUT FL, r1
+        ADDI r6, r5, 3
+        TBL r1, r6
+        OUT FL, r1
+        ADDI r6, r6, 1
+        TBL r1, r6
+        OUT FL, r1
+        ADDI r5, r5, 7
+        BLT r5, r4, rf3
+        RET
+rstart: LDI r2, 0               ; (subroutine: band r1's start, then r14 mirrors)
+rchunk: LDI r3, 1               ; (subroutine: band r1's staged list -- r2 0: its start, else the walk on; r14
+        AND r3, r1, r3          ;  mirrors at most, to the period's end)
+        LDI r15, 118            ; (r15: the staged list)
+        BEQ r3, r0, rc1
+        LDI r15, 167
+rc1:    BEQ r2, r0, rc0
+        LDI r4, 111             ; (the walk so far)
+        TBL r1, r4
+        ADDI r4, r4, 1
+        TBL r2, r4
+        ADDI r4, r4, 1
+        TBL r3, r4
+        ADDI r4, r4, 1
+        TBL r5, r4
+        ADDI r4, r4, 1
+        TBL r6, r4
+        ADDI r4, r4, 1
+        TBL r7, r4
+        ADDI r4, r4, 1
+        TBL r13, r4
+        JMP rl
+rc0:    SHL r13, r1, 2          ; the band's start: dy at its last line (4 b), x = 0 -- t0, t1 (x 65536), t2 = -t0 - t1
+        LD r3, 1
+        SUB r13, r13, r3
+        LDI r3, 104
+        TBL r4, r3
+        MUL r4, r4, r13, 8
+        LD r3, 12
+        ADD r4, r4, r3
+        LDI r3, 107
+        TBL r5, r3
+        MUL r5, r5, r13, 8
+        LD r3, 13
+        ADD r5, r5, r3
+        ADD r6, r4, r5
+        SUB r6, r0, r6
+        LDI r11, 0              ; (the k's sum)
+        ; each family: the triangle just right of x = 0 (rising t: k = floor t; falling: ceil t - 1), its next
+        ; mirror (px x 256: the distance in t x the spacing; level: never), the fraction t - k (in place of t)
+        LDI r7, 103
+        TBL r7, r7
+        BLT r7, r0, f0n
+        SAR r8, r4, 16
+        SHL r9, r8, 16
+        SUB r4, r4, r9
+        LDI r10, 65536
+        SUB r10, r10, r4
+        JMP f0d
+f0n:    ADDI r8, r4, -1
+        SAR r8, r8, 16
+        SHL r9, r8, 16
+        SUB r4, r4, r9
+        ADD r10, r4, r0
+f0d:    LDI r7, 102
+        TBL r7, r7
+        MUL r1, r10, r7, 16
+        ADD r11, r11, r8
+        ADD r12, r8, r0         ; (k0 - k1, for q)
+        LDI r7, 106
+        TBL r7, r7
+        BLT r7, r0, f1n
+        SAR r8, r5, 16
+        SHL r9, r8, 16
+        SUB r5, r5, r9
+        LDI r10, 65536
+        SUB r10, r10, r5
+        JMP f1d
+f1n:    ADDI r8, r5, -1
+        SAR r8, r8, 16
+        SHL r9, r8, 16
+        SUB r5, r5, r9
+        ADD r10, r5, r0
+f1d:    LDI r7, 105
+        TBL r7, r7
+        MUL r2, r10, r7, 16
+        ADD r11, r11, r8
+        SUB r12, r12, r8
+        LDI r7, 109
+        TBL r7, r7
+        BLT r7, r0, f2n
+        SAR r8, r6, 16
+        LDI r3, 4194304
+        BEQ r7, r0, f2e
+        SHL r9, r8, 16
+        SUB r6, r6, r9
+        LDI r10, 65536
+        SUB r10, r10, r6
+        JMP f2d
+f2n:    ADDI r8, r6, -1
+        SAR r8, r8, 16
+        SHL r9, r8, 16
+        SUB r6, r6, r9
+        ADD r10, r6, r0
+f2d:    LDI r7, 108
+        TBL r7, r7
+        MUL r3, r10, r7, 16
+f2e:    ADD r11, r11, r8
+        ADDI r8, r12, 30        ; the map: q = (k0 - k1) mod 3; up when the k's sum is -1
+        LDI r9, 21846
+        MUL r9, r9, r8, 16
+        SHL r10, r9, 1
+        ADD r9, r9, r10
+        SUB r8, r8, r9
+        SHL r7, r8, 4
+        ADD r7, r7, r8
+        LDI r9, -1
+        BEQ r11, r9, rcu
+        ADDI r7, r7, 51
+rcu:    ADDI r9, r7, 11         ; the source there (the intercepts: x = 0): F + G0 f0 + G1 f1
+        TBL r8, r9
+        ADDI r9, r9, 1
+        TBL r10, r9
+        MUL r10, r10, r4, 16
+        ADD r8, r8, r10
+        ADDI r9, r9, 1
+        TBL r10, r9
+        MUL r10, r10, r5, 16
+        ADD r8, r8, r10
+        ADDI r9, r9, 1
+        TBL r6, r9
+        ADDI r9, r9, 1
+        TBL r10, r9
+        MUL r10, r10, r4, 16
+        ADD r6, r6, r10
+        ADDI r9, r9, 1
+        TBL r10, r9
+        MUL r10, r10, r5, 16
+        ADD r6, r6, r10         ; V
+        ADD r5, r8, r0          ; U
+        ADDI r13, r15, 7        ; (the list empty)
+        LDI r11, 0
+        JMP rent
+rl:     BEQ r14, r0, rcs        ; the next mirror (r9 the x, r10 3 x the family)
+        ADD r9, r1, r0
+        LDI r10, 0
+        BGE r2, r9, rl1
+        ADD r9, r2, r0
+        LDI r10, 3
+rl1:    BGE r3, r9, rl2
+        ADD r9, r3, r0
+        LDI r10, 6
+rl2:    LD r11, 2
+        BGE r9, r11, rcs        ; (past the period)
+        ADDI r14, r14, -1
+        ADDI r11, r10, 102
+        TBL r11, r11            ; (that family's next: a spacing on)
+        ADD r11, r9, r11
+        LDI r4, 3
+        BLT r10, r4, rla
+        BEQ r10, r4, rlb
+        ADD r3, r11, r0
+        JMP rl5
+rla:    ADD r1, r11, r0
+        JMP rl5
+rlb:    ADD r2, r11, r0
+rl5:    ADD r8, r7, r10         ; the map across it: the intercepts less its steps x x
+        ADDI r4, r8, 3
+        TBL r11, r4
+        MUL r11, r11, r9, 16+CL2
+        SUB r5, r5, r11
+        ADDI r4, r4, 1
+        TBL r11, r4
+        MUL r11, r11, r9, 16+CL2
+        SUB r6, r6, r11
+        ADDI r4, r8, 2
+        TBL r7, r4
+        ADDI r11, r9, 128*CELL
+        SHR r11, r11, 8+CL2     ; (the cell boundary nearest)
+rent:   TBL r4, r7              ; an entry at cell r11: the map's source there, 1/8 cell over, wrapped up
+        MUL r8, r4, r11, 8
+        ADD r8, r8, r5
+        ADDI r8, r8, 32
+        BGE r8, r0, re1
+        LD r10, 4
+        ADD r8, r8, r10
+re1:    ADDI r10, r7, 1
+        TBL r10, r10
+        MUL r9, r10, r11, 8
+        ADD r9, r9, r6
+        ADDI r9, r9, 32
+        BGE r9, r0, re3
+        LD r12, 5
+        ADD r9, r9, r12
+re3:    BEQ r11, r0, re4
+        LD r12, 10
+        OR r11, r11, r12        ; (the entry's header: u v du dv)
+        ADDI r12, r13, -7
+        TBL r12, r12
+        BNE r12, r11, re5
+        ADDI r13, r13, -7       ; (the last one's cell: the later one stands)
+re5:    OUT TP, r13
+        ADDI r13, r13, 7
+        OUT TW, r11             ; header
+        JMP re6
+re4:    ADDI r11, r15, 1        ; (cell 0: the band's start)
+        OUT TP, r11
+re6:    OUT TW, r8              ; U
+        OUT TW, r9              ; V
+        OUT TW, r4              ; DU
+        OUT TW, r10             ; DV
+        SHR r12, r7, 3          ; the band's first row (2 x 2 cells): U, V less the map's over CELL lines
+        ADDI r12, r12, 216
+        TBL r4, r12
+        SUB r8, r8, r4
+        LD r4, 4                ; (wrapped both ways: the step may be either sign)
+        BGE r8, r0, re7
+        ADD r8, r8, r4
+re7:    BLT r8, r4, re9
+        SUB r8, r8, r4
+re9:    OUT TW, r8
+        ADDI r12, r12, 1
+        TBL r4, r12
+        SUB r9, r9, r4
+        LD r4, 5
+        BGE r9, r0, re8
+        ADD r9, r9, r4
+re8:    BLT r9, r4, rea
+        SUB r9, r9, r4
+rea:    OUT TW, r9
+        JMP rl
+rcs:    LDI r4, 111             ; (the walk saved for the next chunk)
+        OUT TP, r4
+        OUT TW, r1
+        OUT TW, r2
+        OUT TW, r3
+        OUT TW, r5
+        OUT TW, r6
+        OUT TW, r7
+        OUT TW, r13
+        OUT TP, r15
+        OUT TW, r13             ; (the list's end)
+        RET
+line:   LD r2, 3                ; the columns: the period repeated (pixel-exact) -- or the line plain
+        OUT PERIOD, r2
+        LD r2, 11
+        OUT FOLD, r2
+        IN r1, Y                ; the vignette: 256 - V a ((x - cx)^2 + dy^2) / 65536
+        LD r2, 1
+        SUB r1, r1, r2
+        ABS r1, r1
+        MUL r2, r1, r1, 0
+        LD r3, 8
+        ADD r2, r2, r3
+        LD r4, 9
+        MUL r2, r2, r4, 16
+        LDI r3, 256
+        SUB r2, r3, r2
+        OUT S0, r2
+        LD r2, 6
+        OUT DS, r2
+        LD r2, 7
+        OUT DDS, r2
+        END

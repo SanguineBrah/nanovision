@@ -1,0 +1,118 @@
+; Rows: a kaleidoscope -- looking down a mirrored tube. A chamber (CW x CH cells somewhere in the picture) in the
+; fetch's mirrored repeat is a square tube of mirrors, reflected into many copies at about 1 : 1 (no cells
+; skipped: no aliasing); walking it at a fixed angle, with a fixed shear, turns the tube and makes it rhombic
+; (60 degrees: a triangular look). The screen's centre sits on a mirror corner. All fixed while it shows -- the
+; picture moving inside the chamber is the motion (turning it live would step at cell resolution). A round vignette (the per-pixel light ramp, second order) darkens toward the tube's wall.
+; P0 angle (phase)   P1 zoom (x 256)   P2 shear (x 256)   P3 / P4 the chamber (cells, rows)
+; P5 vignette   P6 / P7 where it is (/ 256 of the room left)   P15 amount
+.rows
+.p 0 4000
+.p 1 256
+.p 2 0
+.p 3 60
+.p 4 40
+.p 5 4
+.p 6 128
+.p 7 128
+.p 15 256
+.walk 0 -32768 32767 0
+.walk 1 192 384 0
+.walk 2 0 160 0
+.walk 3 20*GW//480 120*GW//480 0
+.walk 4 16*GH//270 90*GH//270 0
+.walk 5 0 8 0
+.walk 6 0 255 0
+.walk 7 0 255 0
+frame:  LDI r14, 7
+        OUT FETCH, r14          ; (mirrored repeat: the tube's mirrors; row mode: slanted walks need the longer window)
+        IN r9, P15              ; the chamber glides from the whole picture to its size (the amount)
+        LDI r10, GW
+        IN r1, P3
+        SUB r1, r10, r1
+        MUL r1, r1, r9, 8
+        SUB r1, r10, r1
+        OUT CW, r1
+        LDI r10, GH
+        IN r2, P4
+        SUB r2, r10, r2
+        MUL r2, r2, r9, 8
+        SUB r2, r10, r2
+        OUT CH, r2
+        LDI r3, GW
+        SUB r3, r3, r1
+        IN r4, P6
+        MUL r3, r3, r4, 8
+        OUT CX, r3              ; the chamber's corner
+        LDI r3, GH
+        SUB r3, r3, r2
+        IN r4, P7
+        MUL r3, r3, r4, 8
+        OUT CY, r3
+        LDI r14, 1
+        SHL r14, r14, 16
+        ST 14, r14              ; m14: the column scale handed to the column program (x 65536): 1
+        LDI r14, 0
+        ST 15, r14              ; m15: the column shift (px x 256): 0
+        IN r1, P0
+        SIN r2, r1              ; sin (x 32385)
+        ADDI r3, r1, -16384         ; (a quarter turn back: the SIN gives -cos)
+        SIN r3, r3              ; c = -cos (a turn by pi - P0: any angle serves)
+        IN r4, P1               ; zoom (x 256)
+        IN r5, P2               ; shear (x 256)
+        MUL r6, r3, r4, 7
+        ST 1, r6                ; m1: M00 = k c (x 65536)
+        MUL r6, r2, r4, 7
+        ST 3, r6                ; m3: M10 = k sin
+        MUL r6, r3, r5, 8
+        SUB r6, r6, r2
+        MUL r6, r6, r4, 7
+        ST 2, r6                ; m2: M01 = k (h c - sin)
+        MUL r6, r2, r5, 8
+        ADD r6, r6, r3
+        MUL r6, r6, r4, 7
+        ST 4, r6                ; m4: M11 = k (h sin + c)
+        END
+row:    IN r1, ROW
+        ADDI r5, r1, -(GH//2)       ; y (the centre on a mirror corner)
+        LDI r6, -(GW//2)            ; x at the row's left end
+        LD r7, 1
+        LD r8, 2
+        MUL r11, r7, r6, 8
+        MUL r9, r8, r5, 8
+        ADD r11, r11, r9        ; u0 = M00 x + M01 y (x 256)
+        OR r12, r7, r7          ; du = M00
+        LD r7, 3
+        LD r8, 4
+        MUL r10, r7, r6, 8
+        MUL r9, r8, r5, 8
+        ADD r10, r10, r9        ; v0 = M10 x + M11 y
+        OR r13, r7, r7          ; dv = M10
+.use rowout
+line:   IN r1, Y
+        ADDI r1, r1, -H//2       ; dy
+        MUL r2, r1, r1, 0
+        LDI r3, (W//2)*(W//2)          ; ((W / 2) squared)
+        ADD r2, r2, r3
+        IN r4, P5
+        MUL r2, r2, r4, 16      ; V ((W / 2)^2 + dy^2) / 65536
+        LDI r3, 256
+        SUB r5, r3, r2          ; the light at the line's left end
+        LDI r6, W-1
+        MUL r6, r6, r4, 0       ; its first step (x 65536)
+        LDI r7, -512
+        MUL r7, r7, r4, 0       ; and the step's step (x 2^24): a parabola across the line
+        IN r8, P15              ; blended by the amount
+        SUB r5, r5, r3
+        MUL r5, r5, r8, 8
+        ADD r5, r5, r3
+        OUT S0, r5
+        LDI r9, (W//2)*(W//2)
+        MUL r9, r9, r4, 16      ; (the light at the line's middle: the left end's + V (W / 2)^2 / 65536, blended)
+        MUL r9, r9, r8, 8
+        ADD r9, r5, r9
+        ST 13, r9               ; m13: the line's light (for the column program; the vignette's middle)
+        MUL r6, r6, r8, 8
+        OUT DS, r6
+        MUL r7, r7, r8, 8
+        OUT DDS, r7
+        END

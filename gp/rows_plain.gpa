@@ -1,0 +1,29 @@
+; Rows: none (the compositor's rows), light 1. Its ROW handler gives each line its own row, for when the
+; column program (vlens) turns the engine's row fetch on.
+frame:  LDI r14, 3
+        OUT FETCH, r14          ; (mirrored repeat: no seams where the edges meet)
+        LDI r14, 0
+        OUT CW, r14
+        OUT CH, r14             ; (the whole picture: no chamber)
+        LDI r14, 1
+        SHL r14, r14, 16
+        ST 14, r14              ; m14: the column scale handed to the column program (x 65536): 1
+        LDI r14, 0
+        ST 15, r14              ; m15: the column shift (px x 256): 0 -- set per line by programs that move columns
+        LDI r1, 256
+        ST 13, r1               ; m13: the line's light (for the column program)
+        OUT S0, r1
+        LDI r1, 0
+        OUT DS, r1
+        OUT DDS, r1
+        OUT U0, r1
+        OUT DVC, r1
+        LDI r1, 1
+        SHL r1, r1, 16
+        OUT DUC, r1
+        END
+row:    IN r1, Y
+        SHR r1, r1, CL2         ; (line mode: the line's own row)
+        SHL r1, r1, 8
+        OUT V0, r1
+        END

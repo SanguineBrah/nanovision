@@ -1,0 +1,32 @@
+# local toolchains / environments
+.venv/
+.tools/
+# build outputs (rebuild with gw_sh build.tcl)
+impl/
+bitstreams/
+build.log
+src/build_config.vh
+# capture snapshots and status
+live/
+# tool caches (tools/check_gp_progs.py)
+.cache/
+# simulation outputs
+sim/symbols.txt
+sim/*.vvp
+__pycache__/
+sim/ca_frames.txt
+sim/mod.txt
+sim/noise.txt
+# per-build logs (gw_sh build.tcl > build_<tag>.log), test / sim outputs
+build_*.log
+build_*.err
+build_*.rpt
+build_*.tr
+sim/*.txt
+sim/frame.png
+firmware/bl616_brain/test/*_in.txt
+# equivalence benches (sim/eq): logs, old-revision copies, compiled benches
+sim/eq/log_*.txt
+sim/eq/old_*.v
+sim/eq/*.vvp
+sim/lcd_cfg/

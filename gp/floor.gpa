@@ -1,0 +1,159 @@
+; Rows: Mode 7 -- the stored picture as a floor below the horizon, the camera gliding forward over it; above
+; the horizon the plain rows -- or, as a corridor, a ceiling (the floor mirrored: |d|). Rows by depth per grid
+; row (z = K / d, d = 4T + 2 - h), the columns per line through the column program (m14 / m15: pixel-precise,
+; smooth): x -> (x - cx + pan) z / F. No rotation (at cell resolution it would step): the view
+; pans left and right instead. Mirrored repeats: no seams. Haze by depth (lighter far away).
+; P0 horizon (line)   P1 K (cells x lines)   P2 speed (rows / 256 a frame, signed)   P3 pan (px, signed)
+; P4 fog   P5 margin at the vanishing line (lines; not the corridor's)   P6 corridor   P15 amount
+; The corridor (P6): z = F / d with F the farther edge's distance
+; (the picture at its own scale at the edges, K unused), receding on through a gap at the vanishing line, hazing
+; to P4 there.
+.rows
+.p 0 300
+.p 1 30000
+.p 2 40
+.p 3 0
+.p 4 150
+.p 5 24
+.p 6 0
+.p 15 256
+.walk 3 -1200*W//1920 1200*W//1920 2
+frame:  LDI r14, 3
+        OUT FETCH, r14          ; (mirrored repeat: no seams where the edges meet)
+        LDI r14, 0
+        OUT CW, r14
+        OUT CH, r14             ; (the whole picture: no chamber)
+        LDI r14, 1
+        SHL r14, r14, 16
+        ST 14, r14              ; m14: the column scale handed to the column program (x 65536): 1
+        LDI r14, 0
+        ST 15, r14              ; m15: the column shift (px x 256): 0 -- set per line by programs that move columns
+        IN r5, P2
+        SHL r5, r5, 8
+        SAR r5, r5, 8
+        LD r8, 2                ; m2: the camera (rows x 256)
+        ADD r8, r8, r5
+        LDI r9, 2*GH             ; (2 GH: the mirrored repeat's period)
+        SHL r9, r9, 8
+        LDI r10, 0
+fv1:    BGE r8, r10, fv2
+        ADD r8, r8, r9
+        JMP fv1
+fv2:    BLT r8, r9, fdone
+        SUB r8, r8, r9
+        JMP fv2
+fdone:  ST 2, r8
+        END
+row:    IN r2, Y            ; (line mode: d per line)
+        SHR r1, r2, CL2         ; (the line's own row: the sky)
+        IN r3, P0
+        SUB r2, r2, r3          ; d
+        IN r3, P6
+        LDI r4, 0
+        BEQ r3, r4, fnoc
+        ABS r2, r2              ; corridor: the ceiling mirrors the floor
+        CALL zq
+        LDI r6, GH//2
+        MUL r5, r5, r6, 0       ; the row: the camera + z GH/2 (z = 1 at the farther edge: the picture's own scale)
+        LD r10, 2
+        ADD r10, r10, r5
+        JMP frow
+fnoc:   IN r4, P5
+        SHL r10, r1, 8
+        BLT r2, r4, frow        ; sky: the plain row
+        IN r5, P1
+        DIV r5, r5, r2, 8       ; z (rows x 256)
+        LD r10, 2
+        ADD r10, r10, r5        ; the floor's row: the camera + z
+frow:   LDI r11, 0
+        LDI r13, 0
+        LDI r12, 1
+        SHL r12, r12, 16
+.use rowout
+line:   IN r1, Y
+        IN r2, P0
+        SUB r1, r1, r2
+        IN r3, P6
+        LDI r4, 0
+        BEQ r3, r4, lnoc
+        ABS r2, r1              ; corridor: the columns scaled by z around the pan (du = z), hazing with depth
+        CALL zq
+        SHL r12, r5, 8
+        IN r7, P3
+        SHL r7, r7, 8
+        SAR r7, r7, 8
+        ADDI r7, r7, -W//2
+        MUL r13, r7, r12, 8
+        LDI r7, W//2
+        SHL r7, r7, 8
+        ADD r13, r13, r7
+        ADDI r6, r5, -256
+        IN r7, P4
+        MUL r6, r6, r7, 0
+        ADDI r4, r4, -256
+        DIV r6, r6, r4, 0       ; haze: P4 (z - 1) / (zg - 1): P4 at the gap
+        LDI r7, 160
+        MIN r6, r6, r7
+        LDI r5, 256
+        ADD r5, r5, r6
+        JMP lcol
+lnoc:   IN r3, P5
+        LDI r5, 256
+        LDI r12, 1
+        SHL r12, r12, 16        ; (sky: plain columns)
+        LDI r13, 0
+        BLT r1, r3, lcol
+        IN r6, P1
+        DIV r6, r6, r1, 8       ; z (cells x 256)
+        LDI r7, GH*8//9
+        DIV r12, r6, r7, 8      ; du = z / F (x 65536; F = GH 8/9 = cx on 16:9 -- a 90-degree view there; tied to the
+                                ;  height so the LCD's 5:3 floor keeps HDMI's proportions)
+        IN r7, P3
+        SHL r7, r7, 8
+        SAR r7, r7, 8           ; pan
+        ADDI r7, r7, -W//2
+        MUL r13, r7, r12, 8     ; start = (pan - cx) du (px x 256) ...
+        LDI r7, W//2
+        SHL r7, r7, 8
+        ADD r13, r13, r7        ; ... + the picture's middle (the mirror lines far off to the sides)
+        IN r6, P4
+        DIV r6, r6, r1, 6       ; haze: 64 P4 / d -- the far floor lightens into the sky (darkening it to black makes a
+        LDI r7, 160             ; harsh band at the horizon)
+        MIN r6, r6, r7
+        ADD r5, r5, r6
+lcol:   IN r2, P15              ; the columns, blended by the amount, to the column program
+        LDI r3, 1
+        SHL r3, r3, 16
+        SUB r4, r12, r3
+        MUL r4, r4, r2, 8
+        ADD r4, r4, r3
+        ST 14, r4
+        MUL r4, r13, r2, 8
+        LDI r6, W
+        SHL r6, r6, 8
+        ADD r4, r4, r6          ; the shift handed over reduced into [-W, W) (mod 2W, the mirrored period): the
+        SHL r7, r6, 1           ;  engine wraps / reflects a column only once, so the camera's shift periods
+        DIV r3, r4, r7, 0       ;  out would clamp to the edge pixel (smeared lines)
+        MUL r3, r3, r7, 0
+        SUB r4, r4, r3
+        LDI r3, 0
+        BGE r4, r3, fmod
+        ADD r4, r4, r7
+fmod:   SUB r4, r4, r6
+        ST 15, r4
+.use light
+zq:     IN r3, P0               ; r2 = d (lines from the horizon, >= 0) -> r5 = z, r4 = z at the gap (x 256): z = F / d,
+        LDI r4, H               ;  F the farther edge's d (z = 1 there); inside the gap (d < H/64 x 2) the depth goes
+        SUB r4, r4, r3          ;  on receding, gently, to 1.25 zg at the vanishing line (no band, no plain rows)
+        MAX r3, r3, r4
+        LDI r6, H//64*2
+        DIV r4, r3, r6, 8       ; zg
+        BLT r2, r6, zgap
+        DIV r5, r3, r2, 8
+        RET
+zgap:   SUB r7, r6, r2
+        MUL r7, r4, r7, 0
+        DIV r7, r7, r6, 0
+        SAR r7, r7, 2
+        ADD r5, r4, r7
+        RET

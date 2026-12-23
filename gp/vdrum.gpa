@@ -1,0 +1,383 @@
+; Columns: vdrum -- the picture wrapped round a vertical drum: drum turned on its side, with drum's rules.
+; Column x within R of the centre c shows F = c + R' asin_n((x - c) / R) + camera (R' = 1.665 R:
+; a slope of 1.06 at the middle, no column repeated), each half two quadratics joined smoothly at a knot (K1X,
+; K2X), fitted to the rolling speed (column breakpoints: plain | left half | right half | plain), lit from the front (a lit bar: 256 at
+; the middle to 32, 1/8, at the rim, as drum's cos); beyond it the plain columns. Its settings are drum's drift
+; fields (the director, in px): the axis, the radius, the camera, the travel. Its size never changes while it
+; shows (the drift's radius is taken at amount 0 or when it has wrapped off-screen); when it moves its surface
+; rolls with the motion (no spin on top); parked, a new axis is rolled to, not jumped to; only a drum standing
+; still spins. The amount blends the mapping and the light toward plain (as drum's
+; rowout): 0 is the identity. Off an edge, the line starts inside the drum (B1X [14]).
+; P16 axis (px)   P17 radius (px)   P18 camera (px x 256 a frame, signed)   P19 travel (signed; 0 parked)
+; P20 the row program hands its light in m13 (1; the director's: not radial, whose m13 is its own)
+; P31 amount
+; m16 c (px x 256)  m17 the camera, shown (px x 256)  m18 the mode (0 none, 1 whole, 2 from the left half, 3 from the
+; right half)  m19 .. m21 u, du, ddu at the drum's first column: c - R (whole) or 0 (modes 2, 3)  m22 m23 the right
+; half's u, du at c  m24 D1  m25 K1X  m26 K2X (0: none)  m27 D2  m28 .. m30 the drum's light (S0 DS DDS: from c - R
+; when whole, else from the line's start)  m31 R (latched while it shows); u values unwrapped, in the row program's unscaled
+; columns. Each line writes its column list, mapped by the row program's line map and light (cut
+; by the left edge: its first entry at x 0).
+.p 16 W//2
+.p 17 H//2
+.p 18 128
+.p 19 0
+.p 20 0
+.p 31 256
+frame:  LDI r1, W
+        OUT PERIOD, r1
+        LDI r1, 2
+        OUT FOLD, r1            ; (the mirrored repeat: a seamless surface)
+        LDI r0, 0
+        OUT DDU, r0
+        OUT SHIFT, r0           ; (the row program's shift is carried through the list, per line)
+        IN r1, P31              ; a: the amount
+        LD r2, 31               ; R, latched while it shows (its size never changes while it shows)
+        IN r8, P16
+        SHL r8, r8, 8           ; the axis (px x 256)
+        BEQ r1, r0, vsnap       ; (amount 0: unseen -- the drift's radius, and the axis)
+        BNE r2, r0, vkeep
+vsnap:  IN r2, P17
+        ST 31, r2
+        ST 16, r8
+vkeep:  IN r3, P19
+        SHL r3, r3, 8
+        SAR r3, r3, 8           ; travel
+        LD r7, 16               ; c (px x 256)
+        BNE r3, r0, vtrav
+        SUB r11, r8, r7         ; parked: rolls to the axis, at most 4 px a frame
+        LDI r12, 1024
+        MIN r11, r11, r12
+        SUB r12, r0, r12
+        MAX r11, r11, r12
+        JMP vmove
+vtrav:  ADD r11, r3, r0         ; travelling
+vmove:  ADD r7, r7, r11         ; c += the motion
+        LDI r9, W            ; (wraps over [-R, 1920 + R): off-screen there, so the drift's radius is taken)
+        ADD r9, r9, r2
+        SHL r9, r9, 8
+        BLT r7, r9, vw0
+        SUB r7, r7, r9          ; past the right edge by this much ...
+        IN r2, P17              ; ... re-enters with the new radius: at -R' (re-entering at the old -R, a larger
+        SHL r9, r2, 8           ;  new one would pop in R' - R wide at the left edge)
+        SUB r7, r7, r9
+        JMP vnew
+vw0:    SUB r9, r0, r2
+        SHL r9, r9, 8
+        BGE r7, r9, vcen
+        SUB r7, r7, r9          ; past the left edge by this much (< 0) ...
+        IN r2, P17
+        LDI r9, W
+        ADD r9, r9, r2
+        SHL r9, r9, 8
+        ADD r7, r7, r9          ; ... re-enters at 1920 + R'
+vnew:   ST 31, r2
+vcen:   ST 16, r7
+        LD r5, 17               ; the camera: rolling with the motion, or (standing still) the drift's spin
+        BNE r11, r0, vroll
+        IN r4, P18
+        SHL r4, r4, 8
+        SAR r4, r4, 8
+        MUL r4, r4, r1, 8       ; (x the amount: calmer at calm)
+        ADD r5, r5, r4
+        JMP vcam
+vroll:  SUB r5, r5, r11         ; rolling: the front surface moves at twice the drum's speed. The camera is the
+        SUB r5, r5, r11         ;  shown one (after the amount's blend), so it runs back (2 + 0.06 a) x the
+        MUL r12, r11, r1, 12    ;  motion (a fixed 2.06 x the camera before the blend would give only 1.55 x
+        SUB r5, r5, r12         ;  the drum's speed at amount 0.76, not 2)
+vcam:   LDI r6, W*512          ; (2 x 1920 px x 256: the mirrored period; into [-1920, 1920) px)
+        LDI r12, W*256
+        SUB r13, r0, r12
+vc1:    BLT r5, r12, vc2
+        SUB r5, r5, r6
+        JMP vc1
+vc2:    BGE r5, r13, vc3
+        ADD r5, r5, r6
+        JMP vc2
+vc3:    ST 17, r5
+        SAR r7, r7, 8           ; c (px)
+        ADD r8, r7, r2          ; c + R
+        LDI r9, 8              ; (visible from c + R >= 8: closer to the left edge its list's entries would crowd x 0)
+        BGE r8, r9, von1
+        ST 18, r0               ; (off the left edge)
+        JMP voff
+von1:   SUB r9, r7, r2          ; c - R
+        LDI r10, W-2
+        BLT r9, r10, von2
+        ST 18, r0               ; (off the right edge)
+        JMP voff
+von2:   LDI r10, 4095
+        MIN r8, r8, r10
+        LDI r6, W*512          ; (the wrap range, the mirrored period: reloaded u must lie in it)
+        ; each half: two quadratics joined smoothly at a knot 0.805 R from the middle -- the slope 1.06 at the
+        ; middle, 1.535 at the knot, 4.83 at the rim (fitted to the rolling speed, 1 + cos: within 0.1 x the
+        ; drum's speed; one quadratic is off by 0.23), blended toward plain by a
+        LDI r3, 2417
+        DIV r3, r3, r2, 12
+        MUL r3, r3, r1, 8       ; D1 = a 0.59 / R (x 2^24): the inner pieces' ddu
+        LDI r4, 69181
+        DIV r4, r4, r2, 12
+        MUL r4, r4, r1, 8       ; D2 = a 16.9 / R: the rim pieces'
+        LDI r10, 206
+        MUL r10, r2, r10, 8     ; 0.805 R
+        SUB r11, r7, r10
+        ST 25, r11              ; K1X = c - 0.805 R
+        ADD r12, r7, r10
+        LDI r13, W
+        BLT r12, r13, vk2
+        LDI r12, 0              ; (past the line)
+vk2:    ST 26, r12              ; K2X = c + 0.805 R
+        ST 24, r3               ; m24: D1 (m27: D2, at the end)
+        SHL r14, r7, 8          ; the right half at c: u = c (the camera is added per line, after the row
+                                ;  program's map -- added before it, the camera's 2W wrap would be scaled
+                                ;  by a zooming row program's m14 and the picture would jump back) ...
+        ST 27, r14
+        ST 22, r14              ; m22: the right half's u at c (unwrapped: the line maps and wraps it)
+        LDI r15, 3932           ; ... du = 1 + a 0.06, ddu D1
+        MUL r15, r15, r1, 8
+        LDI r12, 65536
+        ADD r15, r15, r12
+        ST 23, r15              ; m23: its du
+        LDI r12, 250937         ; the left half at c - R: du = 1 + a 3.83, ddu -D2 (the rim piece), -D1 past
+        MUL r12, r12, r1, 8     ;  the knot; its u: the right half's at c less the stepper's own sum over the
+        LDI r13, 65536          ;  half, so the halves meet exactly at c
+        ADD r12, r12, r13
+        ST 20, r12
+        LDI r11, 0
+        SUB r13, r0, r4
+        LD r15, 25
+        SUB r14, r15, r9
+        CALL vadv               ; (the rim piece)
+        SUB r13, r0, r3
+        SUB r14, r7, r15
+        CALL vadv               ; (the inner piece)
+        LD r12, 27
+        SUB r11, r12, r11
+        LD r12, 20
+        SUB r13, r0, r4
+        LDI r14, 2
+        BLT r9, r14, vb
+        ST 19, r11              ; whole: m19 .. m21 the left half's u, du, ddu at c - R
+        ST 20, r12
+        ST 21, r13
+        LDI r14, 1
+        ST 18, r14
+        JMP vlight
+vb:     LDI r15, 8
+        BLT r7, r15, vc         ; (c off the left edge too)
+        LD r15, 25              ; from the left half: START .. DDU = the left half at x = 0
+        LDI r10, 8
+        BGE r15, r10, vm2a
+        SUB r14, r15, r9        ; (x = 0 past the knot: along the rim piece to the knot ...
+        CALL vadv               ; (the rim piece)
+        SUB r13, r0, r3
+        SUB r14, r0, r15        ; ... then the inner piece back to x = 0; the knot off)
+        ST 25, r0
+        CALL vadv               ; (the inner piece)
+        JMP vm2b
+vm2a:   SUB r14, r2, r7         ; (x = 0 on the rim piece: p0 = R - c)
+        CALL vadv               ; (p0)
+vm2b:   LDI r15, 2
+        ST 18, r15
+        JMP vat
+vc:     LD r11, 27              ; from the right half: START .. DDU = the right half at x = 0
+        LDI r12, 3932
+        MUL r12, r12, r1, 8
+        LDI r13, 65536
+        ADD r12, r12, r13
+        ADD r13, r3, r0
+        LD r15, 26
+        LDI r10, 8
+        BGE r15, r10, vm3a
+        SUB r14, r15, r7        ; (x = 0 past the knot: the inner piece to the knot ...
+        CALL vadv               ; (the inner piece)
+        ADD r13, r4, r0
+        SUB r14, r0, r15        ; ... then the rim piece back to x = 0; the knot off)
+        ST 26, r0
+        CALL vadv               ; (the rim piece)
+        JMP vm3b
+vm3a:   SUB r14, r0, r7         ; (x = 0 on the inner piece: p0 = -c)
+        CALL vadv               ; (p0)
+vm3b:   LDI r15, 3
+        ST 18, r15
+vat:
+        ST 19, r11
+        ST 20, r12
+        ST 21, r13
+vlight:
+        MUL r11, r2, r2, 0      ; the light: 256 - a (224 / R^2) (x - c)^2 (32 at the rim, 1/8, as drum's)
+        LDI r12, 224
+        DIV r12, r12, r11, 25
+        MUL r12, r12, r1, 8
+        SUB r12, r0, r12
+        ST 30, r12              ; DDS
+        MUL r13, r12, r7, 8
+        SUB r13, r0, r13
+        SAR r14, r12, 9
+        ADD r13, r13, r14
+        ST 29, r13              ; DS
+        MUL r13, r7, r7, 0
+        MUL r13, r12, r13, 25
+        ADDI r13, r13, 256
+        ST 28, r13              ; S0
+        LD r15, 18              ; (whole: the light from c - R, where the drum's list entry puts it)
+        LDI r10, 1
+        BNE r15, r10, vld
+        LD r10, 29
+        MUL r11, r10, r9, 16    ; s(x0) = S0 + DS x0 + DDS x0 (x0 - 1) / 2 ...
+        ADD r13, r13, r11
+        ADDI r11, r9, -1
+        MUL r11, r11, r9, 0
+        MUL r11, r11, r12, 25
+        ADD r13, r13, r11
+        ST 28, r13
+        MUL r11, r12, r9, 8     ; ... ds(x0) = DS + DDS x0
+        ADD r10, r10, r11
+        ST 29, r10
+vld:    ST 27, r4               ; m27: D2
+        END
+vadv:   MUL r10, r12, r14, 8    ; (subroutine: along a piece n px -- u += du n + ddu n (n - 1) / 2, du += ddu n)
+        ADD r11, r11, r10
+        ADDI r10, r14, -1
+        MUL r10, r10, r14, 0
+        MUL r10, r10, r13, 17
+        ADD r11, r11, r10
+        MUL r10, r13, r14, 8
+        ADD r12, r12, r10
+        RET
+voff:   IN r9, P17              ; (unseen: the drift's radius for next time; the light back to 1; a list
+        ST 31, r9               ;  that does nothing, x past the line) -- the centre moved out by the change, so
+        SUB r10, r9, r2         ;  it stays as far past its edge (a larger radius took it back on screen at once)
+        SHL r10, r10, 8
+        LD r13, 16
+        LDI r9, W//2
+        BLT r7, r9, voffl
+        ADD r13, r13, r10       ; (off the right)
+        JMP voffs
+voffl:  SUB r13, r13, r10       ; (off the left)
+voffs:  ST 16, r13
+        LDI r2, 4095
+        OUT CL, r2
+        LDI r2, 256
+        OUT S0, r2
+        OUT DS, r0
+        OUT DDS, r0
+        END
+line:   LDI r0, 0               ; the row program's line map, u = m15 + m14 x (its shift and scale: the floor's
+        LD r1, 15               ;  perspective, pulse's zoom, parallax's bands), carried through the drum: the
+        LD r2, 14               ;  plain columns and every list entry mapped by it, so the picture behind and
+        LDI r6, W*512           ;  around the drum is the row program's
+        LDI r12, 1              ; (r12 0: the scale is 1 -- its multiplies skipped, the clocks for water2's ripple)
+        SHL r12, r12, 16
+        SUB r12, r2, r12
+        ADD r11, r1, r0
+        CALL lwrap
+        OUT START, r11          ; plain: the row program's columns (its shift reduced into the wrap range)
+        OUT DU, r2
+        LD r3, 18
+        BNE r3, r0, lon
+        LDI r10, 4095
+        OUT CL, r10             ; (unseen: a list that does nothing)
+        END
+lon:    LDI r4, 256             ; the line's light: the row program's (m13, P20 1: the director's), or 1 -- the
+        IN r14, P20             ;  drum's light a factor on it (the floor's haze, water's Fresnel reach the drum)
+        BEQ r14, r0, ll0
+        LD r4, 13
+ll0:    LD r5, 16
+        SAR r5, r5, 8           ; c
+        LD r7, 31               ; R
+        SUB r9, r5, r7          ; at c - R (whole) or x 0 (cut by the left edge) the drum's mapping and light ...
+        LDI r8, 1
+        BEQ r3, r8, lw
+        LDI r9, 0
+lw:     LDI r8, 258048
+        OR r9, r9, r8
+        OUT CL, r9
+        LD r14, 17              ; the rod's entries: + the camera, shown (in the map's columns, so its wrap at
+        IN r13, P31             ;  the mirrored period is seamless at any scale; below a quarter of the amount
+        LDI r8, 64              ;  it fades out with it)
+        BGE r13, r8, lcam
+        MUL r14, r14, r13, 6
+lcam:   ADD r1, r1, r14
+        LD r11, 19
+        CALL lu
+        OUT CL, r11
+        LD r11, 20
+        BEQ r12, r0, ls1
+        MUL r11, r11, r2, 16    ; (du, ddu x the row program's scale)
+ls1:
+        OUT CL, r11
+        LD r11, 21
+        BEQ r12, r0, ls2
+        MUL r11, r11, r2, 16
+ls2:
+        OUT CL, r11
+        LD r11, 28
+        MUL r11, r11, r4, 8     ; (the light x the line's)
+        OUT CL, r11
+        LD r11, 29
+        MUL r11, r11, r4, 8
+        OUT CL, r11
+        LD r11, 30
+        MUL r11, r11, r4, 8
+        OUT CL, r11
+        LDI r8, 3
+        BEQ r3, r8, lk2
+lk1:    LD r9, 25               ; ... the left knot (ddu -D1) ...
+        BEQ r9, r0, lmid
+        LDI r8, 16384
+        OR r9, r9, r8
+        OUT CL, r9
+        LD r11, 24
+        SUB r11, r0, r11
+        BEQ r12, r0, ls3
+        MUL r11, r11, r2, 16
+ls3:
+        OUT CL, r11
+lmid:   LDI r8, 28672           ; ... at c the right half (u, du, ddu D1) ...
+        OR r9, r5, r8
+        OUT CL, r9
+        LD r11, 22
+        CALL lu
+        OUT CL, r11
+        LD r11, 23
+        BEQ r12, r0, ls4
+        MUL r11, r11, r2, 16
+ls4:
+        OUT CL, r11
+        LD r11, 24
+        BEQ r12, r0, ls5
+        MUL r11, r11, r2, 16
+ls5:
+        OUT CL, r11
+lk2:    LD r9, 26               ; ... the right knot (ddu D2) ...
+        BEQ r9, r0, lend
+        LDI r8, 16384
+        OR r9, r9, r8
+        OUT CL, r9
+        LD r11, 27
+        BEQ r12, r0, ls6
+        MUL r11, r11, r2, 16
+ls6:
+        OUT CL, r11
+lend:   ADD r9, r5, r7          ; ... at c + R the row program's columns again, the light the line's
+        SHL r11, r9, 8
+        LD r1, 15               ; (the plain columns: no camera)
+        CALL lu
+        LDI r8, 290816
+        OR r9, r9, r8
+        OUT CL, r9
+        OUT CL, r11
+        OUT CL, r2
+        OUT CL, r0
+        END
+lu:     BEQ r12, r0, lu0        ; (subroutine: a list u through the row program's map, m15 + m14 u, then ...
+        MUL r11, r11, r2, 16
+lu0:    ADD r11, r11, r1
+lwrap:  BLT r11, r0, lwd        ;  ... into the wrap range [0, r6); mostly in it already: no divide)
+        BLT r11, r6, lwr1
+lwd:    DIV r10, r11, r6, 0
+        MUL r10, r6, r10, 0
+        SUB r11, r11, r10
+        BGE r11, r0, lwr1
+        ADD r11, r11, r6
+lwr1:   RET

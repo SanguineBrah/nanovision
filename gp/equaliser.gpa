@@ -1,0 +1,155 @@
+; Rows: equaliser -- the screen in four bands, each a magnifier on its own part of the picture, swelling with
+; its own part of the music: treble (top), hats, kick, bass (bottom) -- a graphic equaliser made of the
+; picture. Each band zooms about its centre (rows and columns: line- and pixel-precise), quick to swell, slow
+; to settle; the bands' edges a little dimmer. Motion only (no brightness on the beat). Reduced flash: half.
+; P1 depth (x 65536 at a full level)   P11 / P12 music   P15 amount
+.rows
+.p 1 14000
+.p 15 256
+.walk 1 8000 20000 0
+frame:  LDI r14, 3
+        OUT FETCH, r14          ; (mirrored repeat)
+        LDI r14, 0
+        OUT CW, r14
+        OUT CH, r14             ; (the whole picture: no chamber)
+        OUT U0, r14
+        OUT DVC, r14
+        LDI r14, 1
+        SHL r14, r14, 16
+        OUT DUC, r14
+        IN r12, P1
+        IN r13, P15
+        MUL r12, r12, r13, 8    ; the depth x the amount
+        IN r6, SAFE
+        LDI r7, 0
+        BEQ r6, r7, efull
+        SAR r12, r12, 1         ; (reduced flash: half)
+efull:  IN r8, P12
+        IN r9, P11
+        LDI r10, 255
+        AND r1, r8, r10         ; band 0: the treble
+        LD r2, 4
+        LDI r3, 0   ; (the level into 0 .. 255 x 256: the slot holds whatever the program before left)
+        MAX r2, r2, r3
+        LDI r3, 65280
+        MIN r2, r2, r3
+        SHL r1, r1, 8
+        SUB r3, r1, r2
+        BLT r3, r7, e0d
+        SAR r3, r3, 1           ; (quick to swell)
+        JMP e0s
+e0d:    SAR r3, r3, 4           ; (slow to settle)
+e0s:    ADD r2, r2, r3
+        ST 4, r2                ; m4..m7: the levels (x 256)
+        SHR r2, r2, 8
+        MUL r2, r2, r12, 8
+        ST 0, r2                ; m0..m3: the bands' zooms q (x 65536)
+        AND r1, r9, r10         ; band 1: the hats
+        LD r2, 5
+        LDI r3, 0
+        MAX r2, r2, r3
+        LDI r3, 65280
+        MIN r2, r2, r3
+        SHL r1, r1, 8
+        SUB r3, r1, r2
+        BLT r3, r7, e1d
+        SAR r3, r3, 1
+        JMP e1s
+e1d:    SAR r3, r3, 4
+e1s:    ADD r2, r2, r3
+        ST 5, r2
+        SHR r2, r2, 8
+        MUL r2, r2, r12, 8
+        ST 1, r2
+        SHR r1, r9, 8           ; band 2: the kick
+        LD r2, 6
+        LDI r3, 0
+        MAX r2, r2, r3
+        LDI r3, 65280
+        MIN r2, r2, r3
+        SHL r1, r1, 8
+        SUB r3, r1, r2
+        BLT r3, r7, e2d
+        SAR r3, r3, 1
+        JMP e2s
+e2d:    SAR r3, r3, 4
+e2s:    ADD r2, r2, r3
+        ST 6, r2
+        SHR r2, r2, 8
+        MUL r2, r2, r12, 8
+        ST 2, r2
+        SHR r1, r8, 8           ; band 3: the bass
+        LD r2, 7
+        LDI r3, 0
+        MAX r2, r2, r3
+        LDI r3, 65280
+        MIN r2, r2, r3
+        SHL r1, r1, 8
+        SUB r3, r1, r2
+        BLT r3, r7, e3d
+        SAR r3, r3, 1
+        JMP e3s
+e3d:    SAR r3, r3, 4
+e3s:    ADD r2, r2, r3
+        ST 7, r2
+        SHR r2, r2, 8
+        MUL r2, r2, r12, 8
+        ST 3, r2
+        END
+row:    IN r1, Y
+        LDI r4, H//4
+        DIV r2, r1, r4, 0       ; the band
+        LD r3, 0
+        LDI r5, 1
+        BLT r2, r5, rq
+        LD r3, 1
+        LDI r5, 2
+        BLT r2, r5, rq
+        LD r3, 2
+        LDI r5, 3
+        BLT r2, r5, rq
+        LD r3, 3                ; its zoom q
+rq:     MUL r6, r2, r4, 0
+        ADDI r6, r6, H//8
+        SHL r6, r6, 8-CL2       ; its centre (rows x 256)
+        SHL r1, r1, 8-CL2
+        ADDI r1, r1, 128//CELL  ; the line (rows x 256)
+        SUB r1, r1, r6
+        LDI r7, 1
+        SHL r7, r7, 16
+        SUB r7, r7, r3          ; 1 - q: magnified
+        MUL r1, r1, r7, 16
+        ADD r1, r1, r6
+        OUT V0, r1
+        END
+line:   IN r1, Y
+        LDI r4, H//4
+        DIV r2, r1, r4, 0       ; the band
+        LD r3, 0
+        LDI r5, 1
+        BLT r2, r5, lq
+        LD r3, 1
+        LDI r5, 2
+        BLT r2, r5, lq
+        LD r3, 2
+        LDI r5, 3
+        BLT r2, r5, lq
+        LD r3, 3
+lq:     LDI r7, 1
+        SHL r7, r7, 16
+        SUB r7, r7, r3
+        ST 14, r7               ; m14: columns 1 - q (magnified sideways too) ...
+        LDI r8, W//2
+        MUL r8, r3, r8, 8
+        ST 15, r8               ; m15: ... about the centre
+        MUL r9, r2, r4, 0
+        SUB r9, r1, r9          ; lines from the band's first
+        LDI r10, H//4-1
+        SUB r10, r10, r9        ; lines to its last
+        MIN r9, r9, r10
+        LDI r5, 256
+        LDI r11, 3
+        BGE r9, r11, elit
+        LDI r5, 200             ; (the bands' edges)
+elit:
+.use light

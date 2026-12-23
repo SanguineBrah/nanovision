@@ -1,0 +1,745 @@
+; Rows: triangle shuffle -- the picture as a grid of triangles on a torus (4 periods across, 4 rows, 32
+; triangles): shuffle's 2-D Rubik's cube on a triangle grid. One at a time a strip slides along itself, eased,
+; then a pause, the next on the first beat after it (P13's pulse; 2 s on without music): a horizontal row (1 or 2
+; periods), or the strips of one slant (every other band; 1 or 2 lattice steps along themselves, wrapping round the
+; torus). Strips have straight edges, so triangles move whole: no gaps, no overlaps.
+; Lattice (cells across, lines down): side S, row height HL = H / 4; the slanted lines through x = X(y) + k S
+; (down-right) and -X(y) + k S (down-left), X(y) = y S / 2 HL. A triangle is (row r, c): c counts the crossings
+; along a line (c = floor((x - X) / S) + floor((x + X) / S)), TPR a row; its reference point ((c + 1) S / 2,
+; (r + 1/2) HL). A tile shows its source tile's picture moved by the references' difference; the amount blends the
+; mapping (u = x + (f(x) - x) a): every tile's (du, dv) x a precomputed once a frame into an extended table
+; (c = -7 .. TPR + 4, each copy its home tile's, placed so u needs one check) so the lines only read and add. A line is bands between the lines
+; of one slant, two triangles each (the other slant crossing between them): band b's left piece c = 2 (b - 1) +
+; flag. A moving band uses its line y' = y - m (its own c, row, crossing).
+; Row slides are pixel-precise (whole cells in the fetch, the rest as the column shift m15); strip slides
+; line-precise down, cell-precise across.
+; Table: 0 .. 4 TPR - 1 the permutation (tile r TPR + c: its offset, Dv 4096 + Du -- rows down, half sides across;
+; one offset for every copy of a tile, so its pieces show one piece of the mirrored picture); 160 .. scratch (the commit);
+; 48 + r E2 + 2 (c + 7) (du, dv) x a; 255 the mark 21322.
+; m0 the slide's kind (0 a row, 1 down-right strips, 2 down-left strips, 3 none: pausing), m1 its index (the row,
+; or the strips' parity), m2 its distance q (signed), m3 its frame, m4 its frames, m5 the pause; m6 the
+; displacement now (kind 0: cells x 256; 1, 2: lines); m7 its x (whole cells), m8 -its x a (cells x 256), m9 -m6 a
+; (rows x 256), m10 2 H (rows x 256), m11 a row slide's sub-cell rest (the column shift), m12 the
+; band flip (strips: every other band).
+; Tile lines (as shuffle's): dark bands 4 px across each border -- the slanted ones in the column list
+; (a band about each x the fetch list splits the line at: they move with the slides), the horizontal ones as the
+; line's light (fixed: a strip's tiles slide under them, as shuffle's column slides). m17 their light.
+; P1 the pause between slides (frames)   P2 a slide's frames a step   P3 the tile lines' light (256 = none)
+; P15 amount (x 1.6, capped at 1)
+.rows
+.p 1 40
+.p 2 16
+.p 3 160
+.p 15 256
+.walk 1 20 90 1
+.walk 2 10 24 1
+frame:  LDI r14, 3
+        OUT FETCH, r14          ; (mirrored repeats: the picture's edges meet seamlessly)
+        LDI r14, 0
+        OUT CW, r14
+        OUT CH, r14             ; (the whole picture: no chamber)
+        OUT DVC, r14
+        OUT DS, r14
+        OUT DDS, r14
+        ST 15, r14
+        LDI r14, 256
+        OUT S0, r14
+        ST 13, r14              ; (the line's light: 1)
+        LDI r14, 1
+        SHL r14, r14, 16
+        ST 14, r14              ; m14: the column scale handed on: 1
+        OUT DUC, r14
+        LDI r1, 255
+        TBL r2, r1
+        LDI r3, 21322
+        BEQ r2, r3, fok
+        LDI r1, 0               ; (the table is another program's: start afresh -- every tile at home, its offset 0)
+        OUT TP, r1
+        LDI r4, 0
+fi1:    OUT TW, r1
+        ADDI r4, r4, 1
+        LDI r7, 4*(2*(GW//(GW//4)))
+        BLT r4, r7, fi1
+        LDI r1, 255
+        OUT TP, r1
+        OUT TW, r3
+        LDI r1, 3
+        ST 0, r1
+        LDI r1, 0
+        ST 6, r1
+        IN r1, P1
+        ST 5, r1
+fok:    LD r7, 0                ; the slide's kind
+        LDI r3, 3
+        BNE r7, r3, fsl
+        LD r1, 5                ; pausing: the pause counts down; then a slide starts on a beat (or 2 s on without one)
+        ADDI r1, r1, -1
+        LDI r3, -60
+        MAX r1, r1, r3
+        ST 5, r1
+        LDI r3, 0
+        BGE r1, r3, ftab
+        IN r2, P13              ; a beat this frame: P13's pulse byte is exactly 192, or 255 on a downbeat (it decays
+        SHR r2, r2, 8           ; through other values; the engine's own beat input, IN 5, reads 0: geng.v ties it off)
+        ADDI r2, r2, -192
+        BEQ r2, r3, fgo
+        ADDI r2, r2, -63
+        BEQ r2, r3, fgo
+        LDI r3, -60
+        BNE r1, r3, ftab
+fgo:    IN r1, P15
+        LDI r3, 160
+        BLT r1, r3, ftab        ; (no slide starts in a glide: a partial amount)
+        IN r1, RAND
+        LDI r3, 255
+        AND r2, r1, r3
+        LDI r3, 3
+        MUL r7, r2, r3, 8       ; the kind (0 .. 2)
+        ST 0, r7
+        SHR r2, r1, 8
+        LDI r3, 3
+        AND r2, r2, r3          ; a row (0 .. 3) ...
+        LDI r3, 0
+        BEQ r7, r3, fg1
+        LDI r3, 1
+        AND r2, r2, r3          ; ... or the strips' parity
+fg1:    ST 1, r2
+        SHR r2, r1, 10
+        LDI r3, 1
+        AND r2, r2, r3
+        ADDI r2, r2, 1          ; 1 or 2 steps
+        IN r4, P2
+        MUL r4, r4, r2, 0
+        ST 4, r4                ; its frames
+        SHR r3, r1, 11
+        LDI r4, 1
+        AND r3, r3, r4
+        LDI r4, 0
+        BEQ r3, r4, fg2
+        SUB r2, r4, r2          ; (backwards)
+fg2:    ST 2, r2
+        LDI r1, 0
+        ST 3, r1
+        ST 6, r1
+        JMP ftab
+fsl:    LD r1, 3                ; sliding: a frame on ...
+        ADDI r1, r1, 1
+        ST 3, r1
+        LD r2, 4
+        BLT r2, r1, fdone       ; (the frame after the last: the permutation takes it, the picture unchanged)
+        DIV r4, r1, r2, 15
+        LDI r3, 16384
+        ADD r4, r4, r3
+        SIN r4, r4              ; cos(pi t / T) x 32385
+        LDI r3, 32385
+        SUB r4, r3, r4
+        LDI r3, 259
+        MUL r4, r4, r3, 16      ; ... eased: (1 - cos) / 2 (x 256)
+        BLT r1, r2, fs0
+        LDI r4, 256             ; (the last frame: exactly there)
+fs0:    LD r3, 2
+        MUL r5, r4, r3, 0       ; q e (x 256)
+        LDI r6, (GW//4)
+        LDI r8, 0
+        BEQ r7, r8, fs1
+        LDI r6, (H//4)
+        MUL r5, r6, r5, 8       ; a strip: q rows (lines)
+        ST 6, r5
+        LDI r6, (((GW//4)*65536+2*(H//4)-1)//(2*(H//4)))
+        BGE r5, r8, fsp
+        SUB r5, r8, r5          ; (backwards: X(-m6) = -X(m6), the floor on the magnitude)
+        MUL r6, r6, r5, 16
+        SUB r6, r8, r6
+        JMP fsq
+fsp:    MUL r6, r6, r5, 16
+fsq:    ST 11, r6               ; (a strip's x: X(m6) -- the lines' own X, so X(y) - X(m6) >= 0 where y >= m6; q S / 2 at the end)
+        JMP ftab
+fs1:    MUL r5, r6, r5, 0       ; a row: q periods (cells x 256)
+        ST 6, r5
+        JMP ftab
+fdone:  LDI r1, 3               ; the slide is over: the permutation takes it
+        ST 0, r1
+        LDI r1, 0
+        ST 6, r1
+        IN r1, P1
+        ST 5, r1
+        LDI r1, 160             ; (the permutation copied to 160 ..)
+        OUT TP, r1
+        LDI r2, 0
+fc0:    TBL r3, r2
+        OUT TW, r3
+        ADDI r2, r2, 1
+        LDI r3, 4*(2*(GW//(GW//4)))
+        BLT r2, r3, fc0
+        LD r12, 1               ; the index
+        LD r13, 2               ; q
+        LDI r10, 0              ; (dr, dc): a row (0, 2 q); down-right strips (q, q); down-left (q, -q)
+        ADD r11, r13, r13
+        LDI r3, 0
+        BEQ r7, r3, fc1
+        ADDI r10, r13, 0
+        ADDI r11, r13, 0
+        LDI r3, 1
+        BEQ r7, r3, fc1
+        LDI r11, 0
+        SUB r11, r11, r13
+fc1:    SHL r14, r10, 12
+        ADD r14, r14, r11
+        LDI r3, 0
+        SUB r14, r3, r14        ; (the moved tiles' offsets: - (dr rows down, dc half sides across))
+        IN r9, P15
+        ADDI r9, r9, -160       ; (r9 >= 0: the full amount, the offsets kept to a period of the mirrored picture)
+        LDI r4, 0               ; the row r
+fc2:    LDI r5, 0               ; c
+fc3:    LDI r3, 0               ; a member of the strip?
+        BNE r7, r3, fc4
+        BNE r4, r12, fcn        ; (a row: r = the index)
+        JMP fcy
+fc4:    LDI r3, 1               ; (a strip: the parity of its down-right index k1 = floor((c - (r & 1)) / 2) - (r >> 1),
+        AND r6, r4, r3          ;  or of the down-left one k2 = c - k1)
+        SUB r6, r5, r6
+        SAR r6, r6, 1
+        SHR r8, r4, 1
+        SUB r6, r6, r8
+        BEQ r7, r3, fc5
+        SUB r6, r5, r6
+fc5:    AND r6, r6, r3
+        BNE r6, r12, fcn
+fcy:    SUB r6, r4, r10         ; the source (r - dr, c - dc), wrapped
+        LDI r3, 3
+        AND r6, r6, r3
+        SUB r8, r5, r11
+fc6:    LDI r3, 0
+        BGE r8, r3, fc7
+        ADDI r8, r8, (2*(GW//(GW//4)))
+        JMP fc6
+fc7:    LDI r3, (2*(GW//(GW//4)))
+        BLT r8, r3, fc8
+        ADDI r8, r8, -(2*(GW//(GW//4)))
+        JMP fc7
+fc8:    MUL r6, r3, r6, 0
+        ADD r6, r6, r8
+        ADDI r6, r6, 160
+        TBL r6, r6
+        ADD r6, r6, r14
+        CALL nrm
+        LDI r3, (2*(GW//(GW//4)))
+        MUL r8, r3, r4, 0
+        ADD r8, r8, r5
+        OUT TP, r8
+        OUT TW, r6
+fcn:    ADDI r5, r5, 1
+        LDI r3, (2*(GW//(GW//4)))
+        BLT r5, r3, fc3
+        ADDI r4, r4, 1
+        LDI r3, 4
+        BLT r4, r3, fc2
+ftab:   IN r9, P15              ; the frame's constants (a = the amount):
+        LDI r3, 410             ; (x 1.6, at most 1: the energy's scale on the amount (0.62 .. 1) left out -- a
+        MUL r9, r9, r3, 8       ;  partial amount moves the tiles cut by the screen's edges off their picture; the
+        LDI r3, 256             ;  programs' glides still blend)
+        MIN r9, r9, r3
+        LDI r3, 2*GH*256
+        ST 10, r3               ; m10: 2 H (rows x 256: the mirrored picture's period)
+        LD r7, 0
+        LD r6, 6
+        LDI r1, 0
+        ST 9, r1
+        ST 7, r1
+        ST 8, r1
+        LDI r3, 3
+        BNE r7, r3, ft1
+        ST 11, r1
+        JMP ft4                 ; (pausing: nothing moves)
+ft1:    LDI r3, 0
+        BNE r7, r3, ft2
+        LDI r3, -256            ; a row: whole cells (m7) and the rest as the column shift
+        AND r2, r6, r3
+        SAR r3, r2, 8
+        ST 7, r3
+        LDI r3, 255
+        AND r3, r6, r3
+        MUL r3, r3, r9, 8-CL2
+        SUB r3, r1, r3
+        ST 11, r3               ; m11: -(the rest, px x 256) x a
+        MUL r3, r2, r9, 8
+        SUB r3, r1, r3
+        ST 8, r3                ; m8: -(whole cells x 256) a
+        JMP ft4
+ft2:    LD r2, 11               ; a strip: m7 = +-m11 (m11: the move's x, q e S / 2 -- the moved line's X: X(y) - m11)
+        LD r3, 1
+        ADDI r5, r7, -1
+        XOR r3, r3, r5
+        ST 12, r3               ; m12: band 0 moved where X is short of a side (k1 = -1, k2 = 0: parity vs the index)
+        LDI r3, 2
+        BNE r7, r3, ft3
+        SUB r2, r1, r2
+ft3:    ST 7, r2
+        MUL r3, r2, r9, 0
+        SUB r3, r1, r3
+        ST 8, r3                ; m8: -m7 a (cells x 256)
+        MUL r3, r6, r9, CL2
+        SUB r3, r1, r3
+        ST 9, r3                ; m9: -m6 a (rows x 256)
+ft4:    IN r1, P3               ; m17: the tile lines' light, blended by the amount
+        LDI r2, 256
+        SUB r1, r1, r2
+        SHL r3, r9, 2           ; (their presence: 4 a, at most 1 -- full from a quarter of the amount, fading only as
+        MIN r3, r3, r2          ;  the program glides in / out: a fixed reference, not an effect of its own)
+        MUL r1, r1, r3, 8
+        ADD r1, r1, r2
+        ST 17, r1
+        LDI r3, (GW//4)*128
+        MUL r11, r3, r9, 8      ; (S / 2) a: a column step (cells x 256)
+        LDI r3, (H//4)*(256//CELL)
+        MUL r12, r3, r9, 8      ; HL a: a row step (rows x 256)
+        LDI r4, 0               ; every tile: its source's offset x a, at c and at c -+ TPR (the same tile)
+        LDI r1, 0               ; (the permutation's index)
+ft5:    LDI r5, 0
+ft6:    TBL r2, r1              ; its offset: Dv 4096 + Du (Dv rows down, Du half sides across)
+        SHL r3, r2, 12
+        SAR r3, r3, 12
+        SUB r6, r2, r3
+        SAR r6, r6, 12
+        MUL r6, r12, r6, 0      ; dv
+        MUL r2, r11, r3, 0      ; du
+        LDI r3, (H//4)*(256//CELL)
+        MUL r3, r3, r4, 0       ; (the row's top, rows x 256: its lines' v in -h .. 2 H, the lines add 2 H below 0)
+        ADD r6, r6, r3
+ftv1:   LDI r7, -(H//4)*(256//CELL)
+        BGE r6, r7, ftv2
+        LDI r7, 2*GH*256
+        ADD r6, r6, r7
+        JMP ftv1
+ftv2:   LDI r7, 2*GH*256-(H//4)*(256//CELL)
+        BLT r6, r7, ftv3
+        LDI r7, 2*GH*256
+        SUB r6, r6, r7
+        JMP ftv2
+ftv3:   SUB r6, r6, r3
+        LDI r3, (2*((2*(GW//(GW//4)))+12))
+        MUL r3, r3, r4, 0
+        ADD r3, r3, r5
+        ADD r3, r3, r5
+        ADDI r10, r3, 62        ; 48 + r E2 + 2 (c + 7)
+        ADDI r3, r5, 0
+        CALL frp
+        OUT TP, r10
+        OUT TW, r7
+        OUT TW, r6
+        LDI r7, (2*(GW//(GW//4)))-7
+        BLT r5, r7, ft7
+        ADDI r3, r5, -(2*(GW//(GW//4)))     ; (c - TPR)
+        CALL frp
+        ADDI r8, r10, -2*(2*(GW//(GW//4)))
+        OUT TP, r8
+        OUT TW, r7
+        OUT TW, r6
+ft7:    LDI r7, 5
+        BGE r5, r7, ft8
+        ADDI r3, r5, (2*(GW//(GW//4)))      ; (c + TPR)
+        CALL frp
+        ADDI r8, r10, 2*(2*(GW//(GW//4)))
+        OUT TP, r8
+        OUT TW, r7
+        OUT TW, r6
+ft8:    ADDI r1, r1, 1
+        ADDI r5, r5, 1
+        LDI r3, (2*(GW//(GW//4)))
+        BLT r5, r3, ft6
+        ADDI r4, r4, 1
+        LDI r3, 4
+        BLT r4, r3, ft5
+        END
+frp:    LDI r7, (GW//4)*128         ; du (r2) for instance c (r3) -> r7: its copy (+- W) whose u at the instance's pieces
+        MUL r7, r7, r3, 0       ;  (x in c S / 2 - 2 .. + S + 4) lies in 0 .. 2 W, or a little below where the content
+        ADDI r7, r7, -512       ;  crosses 0 (the lines add 2 W there)
+        ADD r8, r7, r2
+        LDI r13, 2*GW*256
+        LDI r14, 0
+frp1:   BGE r8, r14, frp2
+        ADD r8, r8, r13
+        JMP frp1
+frp2:   BLT r8, r13, frp3
+        SUB r8, r8, r13
+        JMP frp2
+frp3:   LDI r14, (2*GW-(GW//4)-6)*256
+        BLT r8, r14, frp4
+        SUB r8, r8, r13
+frp4:   SUB r7, r8, r7
+        RET
+nrm:    LDI r2, 0               ; offset r6 into Du 0 .. 2 TPR, Dv 0 .. 8 (at the full amount: a period of the mirror)
+        BLT r9, r2, nr4
+        SHL r1, r6, 12
+        SAR r1, r1, 12
+        BGE r1, r2, nr1
+        ADDI r6, r6, 2*(2*(GW//(GW//4)))
+nr1:    LDI r2, 2*(2*(GW//(GW//4)))
+        BLT r1, r2, nr2
+        SUB r6, r6, r2
+nr2:    LDI r2, 8*4096
+        LDI r1, 0
+        BGE r6, r1, nr3
+        ADD r6, r6, r2
+nr3:    BLT r6, r2, nr4
+        SUB r6, r6, r2
+nr4:    RET
+row:    IN r1, Y                ; (Y = H: the 2 x 2 LCD's ROW on its last line, for a row never shown -- the lists and
+        LDI r2, H               ;  records in force stay: there a chain's pieces would meet at x 0)
+        BGE r1, r2, rx
+        LDI r15, 0
+        ST 15, r15              ; (no column shift)
+        LDI r0, 0               ; (no band flip)
+        LDI r14, 0              ; (no band moved)
+        LD r9, 0                ; the slide's kind
+        LDI r3, 3
+        BEQ r9, r3, rU
+        BNE r9, r15, rD
+        IN r1, Y                ; ---- a row slide: this line in the row?
+        LDI r3, (H//4)
+        DIV r1, r1, r3, 0
+        LD r3, 1
+        BNE r1, r3, rU          ; (no: nothing moves here)
+        IN r1, Y
+        CALL par
+        ADDI r10, r5, 0         ; d
+        LDI r7, (2*((2*(GW//(GW//4)))+12))
+        MUL r7, r7, r1, 0
+        ADD r7, r7, r6
+        ADD r7, r7, r6
+        ADDI r7, r7, 58         ; band 0's left piece: 48 + r E2 + 2 (flag - 2 + 7) (+ 4 g, below)
+        ADDI r13, r4, 0         ; p
+        LD r3, 7                ; every band moved: the display's phase (p + M) mod S
+        ADD r4, r13, r3
+rH1:    BGE r4, r15, rH2
+        ADDI r4, r4, (GW//4)
+        JMP rH1
+rH2:    LDI r3, (GW//4)
+rH3:    BLT r4, r3, rH4
+        ADDI r4, r4, -(GW//4)
+        JMP rH3
+rH4:    LDI r3, 1
+        MAX r4, r4, r3
+        LDI r14, 1
+        LD r3, 11
+        ST 15, r3               ; the column shift: the rest of the move
+        LDI r12, 0
+        JMP rG
+rD:     IN r1, Y                ; ---- a strip slide: this line's own lattice for the bands that stay ...
+        LDI r2, (((GW//4)*65536+2*(H//4)-1)//(2*(H//4)))
+        MUL r2, r2, r1, 16
+        ADDI r0, r2, 0          ; (X(y), kept)
+        CALL parx
+        ADDI r8, r5, 0          ; d
+        LDI r11, (2*((2*(GW//(GW//4)))+12))
+        MUL r11, r11, r1, 0
+        ADD r11, r11, r6
+        ADD r11, r11, r6
+        ADDI r11, r11, 58       ; band 0's left piece (kept in r11: parx below takes r6)
+        LD r14, 12
+        XOR r14, r14, r3        ; the first band moved? (m12, flipped where X is past a side)
+        ADDI r9, r4, 0          ; (the display's phase)
+        IN r1, Y                ; ... and the moved strips' line y' = y - m6, X(y') = X(y) - X(m6)
+        LD r3, 6
+        SUB r1, r1, r3
+        LD r2, 11
+        SUB r2, r0, r2
+        LD r12, 9               ; its v: -m6 a (the pieces fold v into 0 .. 2 H: vf)
+        BGE r1, r15, rW
+        LDI r3, H
+        ADD r1, r1, r3
+        ADDI r2, r2, 2*(GW//4)
+        JMP rY
+rW:     LDI r3, H
+        BLT r1, r3, rY
+        SUB r1, r1, r3
+        ADDI r2, r2, -2*(GW//4)
+rY:     MAX r2, r2, r15
+        LDI r3, 2*(GW//4)-1
+        MIN r2, r2, r3
+        CALL parx
+        ADDI r10, r5, 0         ; d'
+        LDI r7, (2*((2*(GW//(GW//4)))+12))
+        MUL r7, r7, r1, 0
+        ADD r7, r7, r6
+        ADD r7, r7, r6
+        ADDI r7, r7, 58         ; band 0's left piece (+ 4 g, below)
+        ADDI r13, r4, 0         ; p'
+        ADDI r4, r9, 0
+        ADDI r6, r11, 0         ; (the bands that stay: their pointer)
+        LDI r0, 1               ; (every other band)
+        IN r11, Y
+        SHL r11, r11, 8-CL2     ; v: the line (rows x 256)
+rG:     LD r3, 7                ; g = round((p - m7 - p') / S): the moved bands' first index
+        SUB r5, r4, r3
+        SUB r5, r5, r13
+        LDI r2, (GW//4)//2
+rG1:    BGE r2, r5, rG2
+        ADDI r5, r5, -(GW//4)
+        ADDI r7, r7, 4
+        JMP rG1
+rG2:    ADD r9, r5, r2
+        BGE r9, r15, rG3
+        ADDI r5, r5, (GW//4)
+        ADDI r7, r7, -4
+        JMP rG2
+rG3:    LD r13, 8               ; u: -m7 a
+        IN r9, Y
+        SHL r9, r9, 8-CL2
+        ADD r12, r12, r9
+        ADDI r1, r4, -(GW//4)       ; band 0 starts a side before the phase
+        JMP rL
+rU:     IN r1, Y                ; ---- nothing moves on this line
+        CALL par
+        ADDI r8, r5, 0
+        LDI r11, (2*((2*(GW//(GW//4)))+12))
+        MUL r11, r11, r1, 0
+        ADD r11, r11, r6
+        ADD r6, r11, r6
+        ADDI r6, r6, 58
+        IN r11, Y
+        SHL r11, r11, 8-CL2
+        ADDI r1, r4, -(GW//4)
+rL:     LDI r2, 212             ; ---- the bands: two pieces each (each split's x to the table, 212 ..)
+        OUT TP, r2
+        BNE r14, r15, b0s
+        ADD r3, r1, r8           ; (band 0: its crossing)
+        ADDI r5, r6, 2
+        BGE r15, r3, b0ur
+        TBL r4, r6
+        CALL wu
+        OUT U0, r4
+        ADDI r4, r6, 1
+        TBL r4, r4
+        ADD r4, r4, r11
+        BGE r4, r15, vs1
+        LD r2, 10
+        ADD r4, r4, r2
+vs1:  OUT V0, r4
+        ADDI r4, r3, 12288
+        OUT FL, r4
+        OUT TW, r3
+        TBL r4, r5
+        SHL r2, r3, 8
+        ADD r4, r4, r2
+        CALL wu
+        OUT FL, r4
+        ADDI r4, r5, 1
+        TBL r4, r4
+        ADD r4, r4, r11
+        BGE r4, r15, vs2
+        LD r2, 10
+        ADD r4, r4, r2
+vs2:  OUT FL, r4
+        JMP b0ue
+b0ur:  TBL r4, r5
+        CALL wu
+        OUT U0, r4
+        ADDI r4, r5, 1
+        TBL r4, r4
+        ADD r4, r4, r11
+        BGE r4, r15, vs3
+        LD r2, 10
+        ADD r4, r4, r2
+vs3:  OUT V0, r4
+b0ue:  JMP b1
+b0s:  ADD r3, r1, r10           ; (band 0: its crossing)
+        ADDI r5, r7, 2
+        BGE r15, r3, b0sr
+        TBL r4, r7
+        ADD r4, r4, r13
+        CALL wu
+        OUT U0, r4
+        ADDI r4, r7, 1
+        TBL r4, r4
+        ADD r4, r4, r12
+        CALL vf
+        OUT V0, r4
+        ADDI r4, r3, 12288
+        OUT FL, r4
+        OUT TW, r3
+        TBL r4, r5
+        SHL r2, r3, 8
+        ADD r4, r4, r2
+        ADD r4, r4, r13
+        CALL wu
+        OUT FL, r4
+        ADDI r4, r5, 1
+        TBL r4, r4
+        ADD r4, r4, r12
+        CALL vf
+        OUT FL, r4
+        JMP b0se
+b0sr:  TBL r4, r5
+        ADD r4, r4, r13
+        CALL wu
+        OUT U0, r4
+        ADDI r4, r5, 1
+        TBL r4, r4
+        ADD r4, r4, r12
+        CALL vf
+        OUT V0, r4
+b0se: b1:  ADDI r1, r1, (GW//4)
+        ADDI r6, r6, 4
+        ADDI r7, r7, 4
+        XOR r14, r14, r0
+        LDI r9, GW              ; (every band starting on the screen; its crossing only if on it too)
+bl:     BNE r14, r15, bls
+        ADDI r4, r1, 12288
+        OUT FL, r4
+        OUT TW, r1
+        TBL r4, r6
+        SHL r2, r1, 8
+        ADD r4, r4, r2
+        CALL wu
+        OUT FL, r4
+        ADDI r4, r6, 1
+        TBL r4, r4
+        ADD r4, r4, r11
+        BGE r4, r15, vs4
+        LD r2, 10
+        ADD r4, r4, r2
+vs4:  OUT FL, r4
+        ADD r3, r1, r8
+        BGE r3, r9, ba
+        ADDI r5, r6, 2
+        ADDI r4, r3, 12288
+        OUT FL, r4
+        OUT TW, r3
+        TBL r4, r5
+        SHL r2, r3, 8
+        ADD r4, r4, r2
+        CALL wu
+        OUT FL, r4
+        ADDI r4, r5, 1
+        TBL r4, r4
+        ADD r4, r4, r11
+        BGE r4, r15, vs5
+        LD r2, 10
+        ADD r4, r4, r2
+vs5:  OUT FL, r4
+        JMP ba
+bls:  ADDI r4, r1, 12288
+        OUT FL, r4
+        OUT TW, r1
+        TBL r4, r7
+        SHL r2, r1, 8
+        ADD r4, r4, r2
+        ADD r4, r4, r13
+        CALL wu
+        OUT FL, r4
+        ADDI r4, r7, 1
+        TBL r4, r4
+        ADD r4, r4, r12
+        CALL vf
+        OUT FL, r4
+        ADD r3, r1, r10
+        BGE r3, r9, ba
+        ADDI r5, r7, 2
+        ADDI r4, r3, 12288
+        OUT FL, r4
+        OUT TW, r3
+        TBL r4, r5
+        SHL r2, r3, 8
+        ADD r4, r4, r2
+        ADD r4, r4, r13
+        CALL wu
+        OUT FL, r4
+        ADDI r4, r5, 1
+        TBL r4, r4
+        ADD r4, r4, r12
+        CALL vf
+        OUT FL, r4
+ba:  ADDI r1, r1, (GW//4)
+        ADDI r6, r6, 4
+        ADDI r7, r7, 4
+        XOR r14, r14, r0
+        BLT r1, r9, bl
+        LDI r4, 4095            ; (the borders' list ends)
+        OUT TW, r4
+        END
+rx:     END
+line:   LDI r15, 0              ; ---- the tile lines (in LINE: a longer ROW would delay the next fetch's start,
+        IN r1, Y                ;  cutting fetches on the LCD) -- a horizontal border: the line's light (m17) ...
+        LDI r3, (H//4)
+        DIV r2, r1, r3, 0
+        MUL r2, r3, r2, 0
+        SUB r1, r1, r2
+        LDI r4, 256
+        LD r8, 17
+        LDI r2, 2
+        BLT r1, r2, th1
+        LDI r2, (H//4)-2
+        BLT r1, r2, th0
+th1:    ADDI r4, r8, 0
+th0:    OUT S0, r4
+        LDI r13, 32768          ; ... the slanted ones: a dark band [x - 2, x + 2) px about each border x the fetch
+        SHL r12, r13, 3         ;  list split the line at (212 ..), through the column list; bands closer than 6 px
+        LDI r10, W              ;  one band (at the vertices)
+        LDI r11, 3
+        LD r14, 15              ; (a sliding row's column shift: its bands with its picture)
+        SAR r14, r14, 8
+        LDI r3, -2
+        SUB r14, r3, r14
+        LDI r1, 212             ; (the first border: always one, on the screen)
+        TBL r2, r1
+        SHL r2, r2, CL2
+        ADD r2, r2, r14
+        MAX r2, r2, r11         ; (x >= 3: after the line's start)
+        JMP tl2
+tl1:    TBL r2, r1
+        SHL r2, r2, CL2
+        ADD r2, r2, r14
+        BGE r2, r10, tl4        ; (past the right edge: the list's end)
+        ADDI r3, r9, 6
+        BLT r2, r3, tl3
+        OR r3, r9, r12
+        OUT CL, r3              ; the light back ...
+tl2:    OR r3, r2, r13
+        OUT CL, r3              ; ... a band dark
+        OUT CL, r8
+tl3:    ADDI r9, r2, 4          ; (the band pending: its end, px)
+        ADDI r1, r1, 1
+        JMP tl1
+tl4:    BGE r9, r10, tlx
+        OR r3, r9, r12
+        OUT CL, r3
+tlx:    END
+wu:     BGE r4, r15, wu1        ; a piece's u (r4): 2 W added below 0
+        LDI r2, 2*GW*256
+        ADD r4, r4, r2
+wu1:    RET
+vf:     LD r2, 10               ; a piece's v (r4) into 0 .. 2 H
+        BGE r4, r15, vf1
+        ADD r4, r4, r2
+        RET
+vf1:    BLT r4, r2, vf2
+        SUB r4, r4, r2
+vf2:    RET
+par:    LDI r2, (((GW//4)*65536+2*(H//4)-1)//(2*(H//4)))
+        MUL r2, r2, r1, 16      ; X(y)
+parx:   LDI r3, (H//4)
+        DIV r1, r1, r3, 0       ; the row
+        LDI r3, 0
+        LDI r4, (GW//4)
+        BLT r2, r4, pa0
+        ADDI r2, r2, -(GW//4)
+        LDI r3, 1               ; fl: X past a side
+pa0:    LDI r5, 1
+        MAX r2, r2, r5          ; ex = X mod S (>= 1: never through a vertex at x = 0)
+        SUB r5, r4, r2
+        SUB r5, r5, r2          ; S - 2 ex
+        LD r6, 0
+        ADDI r6, r6, -2
+        BNE r6, r15, pa1
+        SUB r5, r15, r5         ; (down-left bands: the other way)
+        SUB r4, r4, r2          ; p = S - ex
+        JMP pa2
+pa1:    ADDI r4, r2, 0          ; p = ex
+pa2:    LDI r6, 0
+        BGE r5, r15, pa3
+        ADDI r5, r5, (GW//4)
+        LDI r6, 1
+pa3:    LDI r2, 1
+        MAX r5, r5, r2          ; (d >= 1: every band's left piece at least a cell)
+        RET

@@ -1,0 +1,4 @@
+# Make-include format, read by the SDK (project.build)
+CONFIG_BFLB_LOG=n
+# no fault core-dump encoder (~3 KB; the brain never reads one)
+CONFIG_COREDUMP=n

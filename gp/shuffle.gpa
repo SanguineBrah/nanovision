@@ -1,0 +1,474 @@
+; Rows: grid shuffle -- the picture as a grid of 8 x 6 tiles; one at a time a random tile row or column slides 1 or 2
+; places (wrapping round), like turning a Rubik's cube in 2-D: an eased glide (no steps),
+; then a pause, the next slide on the first beat after it (P13's pulse; 2 s on without music). The permutation accumulates, so the picture ends up a mosaic of itself.
+; Rows slide pixel-precisely (whole cells on the fetch list, the rest as the column shift m15), columns
+; line-precisely. Each line's fetch list starts a tile at each tile boundary (8 entries at most: U, V).
+; Table: 0 .. 47 the permutation (a tile row r, column j at r 8 + j: the source tile, sr 8 + sc); 48 .. 55 scratch;
+; 64 + 2 i {u of the tile's start, v less the line's} -- the source, blended by the amount (once a frame: no
+; multiply on the lines); 255 the mark 21318 (else the table is another program's: every tile home again).
+; m2 the slide: kind 8 | index (kind 0 a row, 1 a column, 2 none -- pausing); m3 its distance (tiles, signed);
+; m4 its frame, m5 its frames; m6 its offset now (px / lines, the whole distance at any amount); m7 the pause
+; (frames, counting down); m8 .. m11 the lines' constants (once a frame). The amount blends each tile's source
+; from where it stands toward the shuffled one, so a slide's end and the commit are the same picture.
+; Tile lines: dark bands 4 px / lines wide along every tile border, moving with a slide:
+; the horizontal ones as the line's light, the vertical ones through the column list -- written only on a line
+; whose list differs from the one in force (a sliding row's lines: the borders shifted), m16 its key, so a line's
+; clocks stay within the budget. A sliding column's tiles move under the grid's horizontal lines.
+; P1 the pause between slides (frames)   P2 a slide's frames a tile   P3 the tile lines' light (256 = none; 64 is too strong)
+; P15 amount
+.rows
+.p 1 40
+.p 2 14
+.p 3 160
+.p 15 256
+.walk 1 20 90 1
+.walk 2 8 24 1
+frame:  LDI r14, 3
+        OUT FETCH, r14          ; (mirrored repeat)
+        LDI r14, 0
+        OUT CW, r14
+        OUT CH, r14             ; (the whole picture: no chamber)
+        LDI r14, 1
+        SHL r14, r14, 16
+        ST 14, r14              ; m14: the column scale handed on: 1
+        LDI r14, 0
+        ST 15, r14
+        LDI r1, 255
+        TBL r2, r1
+        LDI r3, 21318
+        BEQ r2, r3, fok
+        LDI r1, 0               ; (the table is another program's: start afresh -- every tile at home)
+        OUT TP, r1
+        LDI r2, 48
+fi:     OUT TW, r1
+        ADDI r1, r1, 1
+        BLT r1, r2, fi
+        LDI r1, 255
+        OUT TP, r1
+        OUT TW, r3
+        LDI r1, 512
+        ST 2, r1
+        LDI r1, 0
+        ST 6, r1
+        IN r1, P1
+        ST 7, r1
+fok:    LD r6, 2
+        SHR r7, r6, 8           ; the slide's kind
+        LDI r3, 2
+        BNE r7, r3, fsl
+        LD r1, 7                ; pausing: the pause counts down; then a slide starts on a beat (or 2 s on without one)
+        ADDI r1, r1, -1
+        LDI r3, -60
+        MAX r1, r1, r3
+        ST 7, r1
+        LDI r3, 0
+        BGE r1, r3, ftab
+        IN r2, P13              ; a beat this frame: P13's pulse byte is exactly 192, or 255 on a downbeat (it decays
+        SHR r2, r2, 8           ; through other values; the engine's own beat input, IN 5, reads 0: geng.v ties it off)
+        ADDI r2, r2, -192
+        BEQ r2, r3, fgo
+        ADDI r2, r2, -63
+        BEQ r2, r3, fgo
+        LDI r3, -60
+        BNE r1, r3, ftab
+fgo:    IN r1, RAND
+        LDI r3, 1
+        AND r7, r1, r3          ; a row or a column
+        SHR r2, r1, 1
+        LDI r3, 255
+        AND r2, r2, r3
+        LDI r3, 0
+        BNE r7, r3, fgc
+        LDI r3, 6
+        MUL r2, r2, r3, 8       ; which tile row (0 .. 5)
+        JMP fg2
+fgc:    SHR r2, r2, 5           ; which tile column (0 .. 7)
+fg2:    SHL r6, r7, 8
+        OR r6, r6, r2
+        ST 2, r6
+        SHR r2, r1, 9
+        LDI r3, 1
+        AND r2, r2, r3
+        ADDI r2, r2, 1          ; 1 or 2 places
+        IN r4, P2
+        MUL r4, r4, r2, 0
+        ST 5, r4                ; its frames
+        SHR r3, r1, 10
+        LDI r4, 1
+        AND r3, r3, r4
+        LDI r4, 0
+        BEQ r3, r4, fg3
+        SUB r2, r4, r2          ; (left / up)
+fg3:    ST 3, r2
+        LDI r1, 0
+        ST 4, r1
+        ST 6, r1
+        JMP ftab
+fsl:    LD r1, 4                ; sliding: a frame on ...
+        ADDI r1, r1, 1
+        ST 4, r1
+        LD r2, 5
+        BLT r2, r1, fdone       ; (the frame after the last: the permutation takes it, the picture unchanged)
+        DIV r4, r1, r2, 15
+        LDI r3, 16384
+        ADD r4, r4, r3
+        SIN r4, r4              ; cos(pi t / T) x 32385
+        LDI r3, 32385
+        SUB r4, r3, r4
+        LDI r3, 259
+        MUL r4, r4, r3, 16      ; ... eased: (1 - cos) / 2 (x 256)
+        BLT r1, r2, fs0
+        LDI r4, 256             ; (the last frame: exactly there)
+fs0:    LD r3, 3
+        LDI r5, (GW//8*CELL)         ; a tile's width (px) ...
+        LDI r8, 0
+        BEQ r7, r8, fs1
+        LDI r5, (GH//6*CELL)           ; ... or height (lines)
+fs1:    MUL r5, r5, r3, 0
+        MUL r5, r5, r4, 8       ; the offset (the whole distance at any amount: the amount blends the sources,
+        ST 6, r5                ;  so the layout before the commit is the layout after it)
+        JMP ftab
+fdone:  LDI r1, 512             ; the slide is over: the permutation takes it
+        ST 2, r1
+        LDI r1, 0
+        ST 6, r1
+        IN r1, P1
+        ST 7, r1
+        LD r3, 3
+        LDI r1, 255
+        AND r2, r6, r1          ; its row / column
+        LDI r1, 0
+        BNE r7, r1, fcol
+        SHL r2, r2, 3           ; a row: copied out to 48 .. 55, back shifted round
+        LDI r1, 48
+        OUT TP, r1
+        LDI r4, 0
+fr1:    ADD r5, r2, r4
+        TBL r5, r5
+        OUT TW, r5
+        ADDI r4, r4, 1
+        LDI r5, 8
+        BLT r4, r5, fr1
+        OUT TP, r2
+        LDI r4, 0
+fr2:    SUB r5, r4, r3
+        LDI r1, 7
+        AND r5, r5, r1
+        ADDI r5, r5, 48
+        TBL r5, r5
+        OUT TW, r5
+        ADDI r4, r4, 1
+        LDI r5, 8
+        BLT r4, r5, fr2
+        JMP ftab
+fcol:   LDI r1, 48              ; a column: the same down it
+        OUT TP, r1
+        LDI r4, 0
+fc1:    SHL r5, r4, 3
+        ADD r5, r5, r2
+        TBL r5, r5
+        OUT TW, r5
+        ADDI r4, r4, 1
+        LDI r5, 6
+        BLT r4, r5, fc1
+        LDI r4, 0
+fc2:    SUB r5, r4, r3
+        LDI r1, 0
+        BGE r5, r1, fc3
+        ADDI r5, r5, 6
+fc3:    LDI r1, 6
+        BLT r5, r1, fc4
+        ADDI r5, r5, -6
+fc4:    ADDI r5, r5, 48
+        TBL r5, r5
+        SHL r1, r4, 3
+        ADD r1, r1, r2
+        OUT TP, r1
+        OUT TW, r5
+        ADDI r4, r4, 1
+        LDI r5, 6
+        BLT r4, r5, fc2
+ftab:   IN r9, P15              ; the lines' constants (a = the amount):
+        LD r6, 6
+        LDI r3, CELL-1
+        AND r3, r6, r3
+        MUL r3, r3, r9, 0
+        LDI r4, 0
+        SUB r3, r4, r3
+        ST 11, r3               ; m11: a sliding row's sub-cell rest as the column shift, x a (px x 256)
+        MUL r3, r6, r9, CL2
+        SUB r3, r4, r3
+        ST 8, r3                ; m8: a sliding column's offset, x a (rows x 256, negated)
+        LDI r3, H
+        MUL r3, r3, r9, CL2
+        ST 9, r3                ; m9: the picture's height, x a (rows x 256: the wrap)
+        LDI r3, 256
+        SUB r3, r3, r9
+        LDI r5, GW
+        MUL r3, r5, r3, 0
+        ST 10, r3               ; m10: GW (256 - a) (cells x 256: a sliding row's tile seen at both ends)
+        LD r7, 2
+        SHR r8, r7, 8
+        LDI r15, -1             ; the sliding tile row (a row slide), else none
+        LDI r3, 0
+        BNE r8, r3, ft0
+        LDI r3, 255
+        AND r15, r7, r3
+ft0:    SAR r8, r6, CL2         ; its offset's whole cells
+        LDI r3, (GH//6)
+        MUL r11, r3, r9, 0      ; TL a / CELL
+        LDI r1, 64              ; the tiles' sources: u at the tile's start s (cells x 256) blended from s itself
+        OUT TP, r1              ;  toward its source, s + (source - s) a; s its home, moved by a row slide's offset
+        LDI r1, 0               ;  (wrapped into (0, GW])
+        LDI r12, 0              ; the tile row
+fl1:    LDI r13, 0              ; the tile column
+        LDI r14, 0              ; its home (cells)
+fl2:    TBL r2, r1
+        LDI r3, 7
+        AND r4, r2, r3
+        SHR r5, r2, 3
+        LDI r3, (GW//8)
+        MUL r4, r4, r3, 0       ; the source's start (cells)
+        ADDI r6, r14, 0
+        BNE r12, r15, fs_n
+        ADD r6, r6, r8
+fw1:    LDI r3, 0
+        BLT r3, r6, fw2
+        ADDI r6, r6, GW
+        JMP fw1
+fw2:    LDI r3, GW
+        BGE r3, r6, fs_n
+        ADDI r6, r6, -GW
+        JMP fw2
+fs_n:   SUB r4, r4, r6
+        MUL r4, r4, r9, 0
+        SHL r6, r6, 8
+        ADD r4, r4, r6
+        OUT TW, r4              ; u at the tile's start
+        SUB r5, r5, r12
+        MUL r5, r11, r5, 0
+        OUT TW, r5              ; v less the line's: (source row - home row) TL a / CELL
+        ADDI r1, r1, 1
+        ADDI r13, r13, 1
+        ADDI r14, r14, (GW//8)
+        LDI r3, 8
+        BLT r13, r3, fl2
+        ADDI r12, r12, 1
+        LDI r3, 6
+        BLT r12, r3, fl1
+        IN r1, P3               ; the tile lines' constants: m17 their light, blended by the amount ...
+        LDI r2, 256
+        SUB r1, r1, r2
+        SHL r3, r9, 2           ; (their presence: 4 a, at most 1 -- full from a quarter of the amount, fading only as
+        MIN r3, r3, r2          ;  the program glides in / out: a fixed reference, not an effect of its own)
+        MUL r1, r1, r3, 8
+        ADD r1, r1, r2
+        ST 17, r1
+        LD r1, 6                ; ... m18 a sliding row's border shift (px), into [0, TW) ...
+        LDI r2, (GW//8*CELL)
+        CALL fmod
+        ST 18, r1
+        LDI r1, -1
+        ST 16, r1               ; ... and no list in force (line 0 writes one)
+        END
+fmod:   LDI r3, 0               ; r1 mod r2, into [0, r2) (a few periods at most)
+fm1:    BGE r1, r3, fm2
+        ADD r1, r1, r2
+        JMP fm1
+fm2:    BLT r1, r2, fmr
+        SUB r1, r1, r2
+        JMP fm2
+fmr:    RET
+row:    IN r9, Y                ; (line mode: the fetch per line; Y = H: the 2 x 2 LCD's ROW on its last line, for a
+        LDI r3, H               ;  row never shown -- the fetch in force stays: there the tile row would be a 7th)
+        BGE r9, r3, rx
+        LD r6, 2
+        SHR r7, r6, 8
+        LDI r3, 255
+        AND r6, r6, r3
+        LD r8, 6
+        ADDI r11, r9, 0         ; the sliding column's line: this one less the offset (wrapped)
+        LDI r14, -1
+        LDI r3, 1
+        BNE r7, r3, rnc
+        ADDI r14, r6, 0
+        SUB r11, r9, r8
+        LD r5, 8                ; its line, blended: y + (w - y) a (rows x 256)
+        SHL r3, r9, 8-CL2
+        ADD r5, r5, r3
+        LDI r3, 0
+        BGE r11, r3, rc1
+        ADDI r11, r11, H
+        LD r3, 9
+        ADD r5, r5, r3
+rc1:    LDI r3, H
+        BLT r11, r3, rnc
+        ADDI r11, r11, -H
+        LD r3, 9
+        SUB r5, r5, r3
+rnc:    LDI r3, (GH//6*CELL)
+        DIV r4, r11, r3, 0
+        SHL r4, r4, 4
+        ADDI r4, r4, 64         ; the sliding column's sources (its tile row's)
+        DIV r12, r9, r3, 0      ; the line's tile row
+        LDI r10, 0
+        LDI r15, 0
+        LDI r3, 0
+        BNE r7, r3, rnr
+        BNE r12, r6, rnr
+        ADDI r10, r8, 0         ; (its row slides: the offset)
+        LD r15, 10              ; (cell 0's tile: its start left of the edge, the table's at the right end)
+rnr:    SHL r12, r12, 4
+        ADDI r12, r12, 64       ; the line's sources
+        SHL r13, r9, 8-CL2      ; the line (rows x 256)
+        SAR r10, r10, CL2       ; the offset's whole cells (the rest: m15, on the line)
+        LDI r3, 0
+        SUB r1, r3, r10         ; the tile row's position at cell 0
+        BGE r1, r3, rp1
+        ADDI r1, r1, GW
+rp1:    LDI r3, (GW//8)
+        DIV r2, r1, r3, 0       ; its tile
+        MUL r3, r3, r2, 0
+        SUB r8, r1, r3          ; and the cell in it
+        SHL r6, r2, 1
+        BEQ r2, r14, rb1
+        ADD r6, r6, r12
+        TBL r10, r6
+        ADDI r6, r6, 1
+        TBL r11, r6
+        ADD r11, r11, r13
+        JMP rb2
+rb1:    ADD r6, r6, r4
+        TBL r10, r6
+        ADDI r6, r6, 1
+        TBL r11, r6
+        ADD r11, r11, r5
+rb2:    SHL r3, r8, 8
+        ADD r10, r10, r3
+        SUB r10, r10, r15
+        OUT U0, r10
+        OUT V0, r11
+        LDI r3, 1
+        SHL r3, r3, 16
+        OUT DUC, r3
+        LDI r3, 0
+        OUT DVC, r3
+        LDI r15, 7              ; the list: a tile at each boundary after cell 0
+        BEQ r8, r3, rl0
+        LDI r15, 8
+rl0:    LDI r1, (GW//8)
+        SUB r1, r1, r8
+        ADDI r2, r2, 1
+eloop:  LDI r3, 7
+        AND r3, r2, r3
+        SHL r6, r3, 1
+        BEQ r3, r14, ecol
+        ADD r6, r6, r12
+        TBL r10, r6
+        ADDI r6, r6, 1
+        TBL r11, r6
+        ADD r11, r11, r13
+        JMP egot
+ecol:   ADD r6, r6, r4
+        TBL r10, r6
+        ADDI r6, r6, 1
+        TBL r11, r6
+        ADD r11, r11, r5
+egot:   LDI r7, 12288
+        OR r7, r7, r1
+        OUT FL, r7              ; u, v at cell k
+        OUT FL, r10
+        OUT FL, r11
+        ADDI r2, r2, 1
+        ADDI r1, r1, (GW//8)
+        ADDI r15, r15, -1
+        LDI r3, 0
+        BNE r15, r3, eloop
+rx:     END
+line:   IN r9, Y                ; a sliding row's sub-cell rest as the column shift
+        LDI r3, (GH//6*CELL)
+        DIV r12, r9, r3, 0      ; (the line's tile row ...
+        MUL r4, r3, r12, 0
+        SUB r4, r9, r4          ;  ... and its line in it)
+        LD r6, 2
+        SHR r7, r6, 8
+        LDI r3, 255
+        AND r6, r6, r3
+        LDI r3, 0
+        LDI r10, 0
+        BNE r7, r3, lnr
+        BNE r12, r6, lnr
+        LD r10, 11
+lnr:    ST 15, r10              ; m15: -(offset mod CELL) px x the amount
+        LDI r14, 256            ; the tile lines: the line's light, dark on a horizontal border
+        LDI r1, 2
+        BLT r4, r1, th1
+        LDI r1, (GH//6*CELL)-2
+        BLT r4, r1, th0
+th1:    IN r14, P3
+th0:    LDI r10, 0              ; the vertical borders' shift q (px): a sliding row's (a column slide's tiles move under
+        LDI r1, 0               ;  the grid's horizontal lines: their own would need another list each border line,
+        BNE r7, r1, tk9         ;  more than a line's clocks)
+        BNE r12, r6, tk9
+        LD r10, 18
+tk9:    LD r2, 16               ; the list's key: q
+        BEQ r10, r2, tdone      ; (the list in force is this one: it stays)
+        ST 16, r10
+        LD r8, 17               ; the list: a band [p - 2, p + 2) about each border p = q + j TW (q in [0, TW): a band
+        LDI r13, 32768          ;  past the right edge never reached) -- (the light's flag; x 8: back)
+        SHL r15, r13, 3
+        ADDI r2, r10, -2        ; band 0 ...
+        LDI r3, 2
+        BGE r2, r3, tfa
+        LDI r2, 0               ; (cut by the edge: from x 0)
+tfa:    OR r2, r2, r13
+        OUT CL, r2              ; dark ...
+        OUT CL, r8
+        ADDI r4, r10, 2
+        LDI r3, 3
+        MAX r4, r4, r3
+        OR r4, r4, r15
+        OUT CL, r4              ; ... and back to the line's light
+        ADDI r6, r13, (GW//8*CELL)-2
+        ADD r6, r6, r10
+        ADDI r7, r15, (GW//8*CELL)+2
+        ADD r7, r7, r10
+        OUT CL, r6              ; band 1
+        OUT CL, r8
+        OUT CL, r7
+        ADDI r6, r6, (GW//8*CELL)
+        ADDI r7, r7, (GW//8*CELL)
+        OUT CL, r6              ; band 2
+        OUT CL, r8
+        OUT CL, r7
+        ADDI r6, r6, (GW//8*CELL)
+        ADDI r7, r7, (GW//8*CELL)
+        OUT CL, r6              ; band 3
+        OUT CL, r8
+        OUT CL, r7
+        ADDI r6, r6, (GW//8*CELL)
+        ADDI r7, r7, (GW//8*CELL)
+        OUT CL, r6              ; band 4
+        OUT CL, r8
+        OUT CL, r7
+        ADDI r6, r6, (GW//8*CELL)
+        ADDI r7, r7, (GW//8*CELL)
+        OUT CL, r6              ; band 5
+        OUT CL, r8
+        OUT CL, r7
+        ADDI r6, r6, (GW//8*CELL)
+        ADDI r7, r7, (GW//8*CELL)
+        OUT CL, r6              ; band 6
+        OUT CL, r8
+        OUT CL, r7
+        ADDI r6, r6, (GW//8*CELL)
+        ADDI r7, r7, (GW//8*CELL)
+        OUT CL, r6              ; band 7
+        OUT CL, r8
+        OUT CL, r7
+        ADDI r6, r6, (GW//8*CELL)
+        ADDI r7, r7, (GW//8*CELL)
+        OUT CL, r6              ; band 8: the right edge
+        OUT CL, r8
+tdone:  ADDI r5, r14, 0
+.use light

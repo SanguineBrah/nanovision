@@ -1,0 +1,15 @@
+; Columns: plain -- or the row program's own column scale and shift (m14, m15; set per line by the row
+; programs that move columns, such as floor, parallax, wobble: pixel-precise horizontal motion), in a mirrored repeat (no seams past the edges).
+frame:  LDI r1, 0
+        OUT DDU, r1
+        OUT SHIFT, r1
+        LDI r1, W
+        OUT PERIOD, r1
+        LDI r1, 2
+        OUT FOLD, r1
+        END
+line:   LD r1, 15
+        OUT START, r1
+        LD r1, 14
+        OUT DU, r1
+        END
