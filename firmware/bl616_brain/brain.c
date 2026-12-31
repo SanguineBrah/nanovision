@@ -186,7 +186,7 @@ static void walk(brain_t *b, int w, uint16_t cfg) {
         // an attractor parameter: mostly a whole set that draws well (the search's library, for the
         // current family); the other three parameters become goals, walked next
         if (b->drift_on && cand >= ATTR_A && cand <= ATTR_A + 3) {
-            int f = b->shadow[R_FORM] & 3, n = b->attr.nlib[f];
+            int f = as_lib_of(b->shadow[R_FORM], b->shadow[R_ATTR_M] & 0x10), n = b->attr.nlib[f];
             if (n && xrand(b) % 4) {
                 const as_entry_t *p = &b->attr.lib[f][xrand(b) % (uint32_t)n];
                 for (int j = 0; j < 4; j++)
@@ -270,8 +270,9 @@ static void jump_kind(brain_t *b, uint16_t cfg, int jk) {      // (tools/host_dr
         case 2: { int m = BIT(0, 2); nw = (uint16_t)((cur & 0xFFF0) | ((m >= 2 ? m + 2 : m) << 1) | (BIT(5, 3) ? 1 : 0)); break; }   /* modes 0 1 4 5 */
         case 6:
             if (BIT(15, 1)) {
-                int x = BIT(14, 1) ? ((BIT(8, 6) << 2) | BIT(0, 2)) : 0, c3 = BIT(0, 3);
-                nw = (uint16_t)((x << 8) | (BIT(6, 2) << 6) | (BIT(3, 3) << 3) | (c3 > 5 ? 0 : c3));
+                int x = BIT(14, 1) ? ((BIT(8, 6) << 2) | BIT(0, 2)) : 0, c3 = BIT(0, 3), px = BIT(3, 3);
+                if (px > 4) px -= 4;                            // (pixel blocks 32 px at most: wider ones look like broken lines)
+                nw = (uint16_t)((x << 8) | (BIT(6, 2) << 6) | (px << 3) | (c3 > 5 ? 0 : c3));
             } else {
                 int d = BIT(3, 3), a = BIT(0, 3);
                 nw = (uint16_t)((cur & 0xFF00) | (BIT(6, 2) << 6) | ((d > 5 ? 0 : d) << 3) | (a > 4 ? 0 : a));
@@ -305,8 +306,8 @@ enum { BAR_WAIT = 150, PHRASE_WAIT = 450, BAR_STABLE = 16 };   // bars and phras
 enum { BEAT_STEADY = 4 };   // evenly spaced beats in a row before a beat moves anything
 enum { GP_QUIET = 10 };   // silence (s) before the geometry drops its music-only programs
 enum { GL_MIN = 180, GL_MAX = 480, GL_ODDS = 4 };   // glitch seasons
-#ifdef NV_LCD
-enum { LCD_LAG = 3 };   // (hops, 30 ms: the LCD path shows each frame one frame later -- src/lcd_out.v)
+#if defined(NV_LCD) || defined(NV_HD720)
+enum { LCD_LAG = 3 };   // (hops, 30 ms: the LCD and 720p paths show each frame one frame later -- src/lcd_out.v, hd_out.v)
 #else
 enum { LCD_LAG = 0 };
 #endif
@@ -566,7 +567,7 @@ static void lorenz(brain_t *b, int steps) {
 // (lockstep: the pattern frozen, the screen stepping through the palette; or boiling static) gets its birth
 // threshold raised a step after GEN_UP_FIRST generations, then every GEN_UP_EVERY, up to GEN_UP_MAX and never
 // past b_hi; held until the rule (86, 87, 58 [3:0]) changes. Called before the governor (it moves last_gen on).
-#define CA_CELLS (NV_GW * (NV_H / NV_CELL))
+#define CA_CELLS (480 * 270)   // (the RTL reports activity in 1080p cells in every mode: cyclic_ca.v)
 #define GEN_HI 9
 #define GEN_UP_FIRST 60
 #define GEN_UP_EVERY 30
@@ -999,7 +1000,7 @@ int brain_frame(brain_t *b) {
     int tfix = ((r[R_TRU] >> 11) & 3) == 1 && (r[R_TRU] & 0x100);   // feedback-picked tiles: no checkerboard
     int pst = (r[R_FORM] & 4) && b->tone.quiet == 0;          // portrait steering (P_STEER)
     int sil = (r[R_FORM] & 4) && b->tone.quiet >= P_QUIET;    // silence: no portrait (P_QUIET)
-    uint16_t mbit = r[R_ATTR_M] & 0x10;                      // attractor family bit 2 (mandala), drift's: passed to the board
+    uint16_t mbit = r[R_ATTR_M] & 0x10;                      // attractor family bit 2 (mandala, flames), drift's: passed to the board
     // feedback held on while the geometry engine runs a row program (the engine fetches rows only from the stored
     // frames): drift's "off" waits on the board until the director has glided the rows out
     uint16_t fbw = (uint16_t)(r[0x0B] | ((b->engine && gpd_rows_on(&b->gpd)) ? 1 : 0));

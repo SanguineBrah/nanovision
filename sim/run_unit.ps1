@@ -12,7 +12,7 @@ $env:PATH = "$(Join-Path $root '.tools\iv\mingw64\bin');$env:PATH"
 $simlib = if ($env:GOWIN_SIMLIB) { $env:GOWIN_SIMLIB } else { 'C:\Gowin\Gowin_V1.9.10_x64\IDE\simlib\gw2a\prim_sim.v' }
 # bench -> extra run arguments (tb_noise: +pic checks the picture layer cell by cell)
 $benches = [ordered]@{ audio = @(); baud = @(); ctrl = @(); lane = @(); noise = @('+pic'); oglitch = @(); seqmul = @();
-                       smooth = @(); stream = @(); xfade = @() }
+                       smooth = @(); stream = @(); tap = @(); xfade = @() }
 if ($Names) { $sel = $Names } else { $sel = @($benches.Keys) }
 $src = Get-ChildItem (Join-Path $root 'src\*.v') | ForEach-Object FullName
 $cfg = Join-Path $PSScriptRoot 'unit_cfg'          # (a build_config.vh for the benches: the HDMI build's)

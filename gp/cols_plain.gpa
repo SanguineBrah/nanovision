@@ -9,6 +9,7 @@ frame:  LDI r1, 0
         OUT FOLD, r1
         END
 line:   LD r1, 15
+        ADDI r1, r1, 128        ; (to the nearest pixel: a shift dying away below 0 would end with a tick of a whole one)
         OUT START, r1
         LD r1, 14
         OUT DU, r1

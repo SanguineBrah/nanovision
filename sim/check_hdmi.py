@@ -111,6 +111,31 @@ def smoothed_cells(W, H, mode, cell=4):
     return (v + 32) >> 6
 
 
+def stored720(img8):
+    """The 720p build's frame store (src/hd_out.v): the 1920 x 1080 picture scaled to 1280 x 720 (of each three pixels
+    / lines the first kept, the other two averaged; the second line rounded to RGB565 first, as it is held), then a
+    2 x 2 ordered dither in the output's pixel grid (0 2 / 3 1 quarters of an LSB step), RGB565, each channel widened
+    back to 8 bits by repeating its top bits."""
+    img8 = img8.astype(np.int64)
+    avg = lambda a, b: (a + b + 1) >> 1
+    sh = (3, 2, 3)
+    def q565(v, t):
+        return [np.minimum(v[..., i] + t[i], 255) >> sh[i] for i in range(3)]
+    def widen(q):
+        r5, g6, b5 = q
+        return np.stack([(r5 << 3) | (r5 >> 2), (g6 << 2) | (g6 >> 4), (b5 << 3) | (b5 >> 2)], -1)
+    h = np.empty((1080, 1280, 3), np.int64)
+    h[:, 0::2] = img8[:, 0::3]
+    h[:, 1::2] = avg(img8[:, 1::3], img8[:, 2::3])
+    odd = avg(h[2::3], widen(q565(h[1::3], (4, 2, 4))))
+    out = np.empty((720, 1280, 3), np.int64)
+    for yp, src in ((0, h[0::3]), (1, odd)):
+        for xp in (0, 1):
+            bay = (xp ^ yp) * 2 + yp
+            out[yp::2, xp::2] = widen(q565(src[:, xp::2], (bay * 2, bay, bay * 2)))
+    return out
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("symbols")
@@ -121,6 +146,8 @@ def main():
     ap.add_argument("--pattern", action="store_true", help="compare with the old test pattern")
     ap.add_argument("--cells", type=int, default=2, help="compare with tb_top's per-cell picture through "
                     "the output smoothing in this mode (0 off, 1 horizontal, 2 bilinear; -1: no comparison)")
+    ap.add_argument("--hd720", action="store_true", help="the picture went through the 720p frame store "
+                    "(src/hd_out.v: tb_top's 1920 x 1080 picture scaled to 1280 x 720, dithered RGB565, widened back)")
     a = ap.parse_args()
 
     syms = np.loadtxt(a.symbols, dtype=str)
@@ -239,7 +266,7 @@ def main():
                 cv2.imwrite("frame.png", img[:, :, ::-1].astype(np.uint8))
                 print(f"pixels: {a.w}x{a.h} decoded, saved to frame.png")
                 if a.cells >= 0:
-                    exp = smoothed_cells(a.w, a.h, a.cells)
+                    exp = stored720(smoothed_cells(1920, 1080, a.cells)) if a.hd720 else smoothed_cells(a.w, a.h, a.cells)
                     bad = int((exp != img).any(axis=2).sum())
                     print(f"pixels vs tb_top's cell picture through smoothing mode {a.cells}: {bad} mismatches")
                     if bad:

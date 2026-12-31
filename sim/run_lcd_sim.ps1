@@ -13,7 +13,7 @@ $simlib = if ($env:GOWIN_SIMLIB) { $env:GOWIN_SIMLIB } else { 'C:\Gowin\Gowin_V1
 Push-Location $PSScriptRoot
 try {
     New-Item -ItemType Directory -Force lcd_cfg | Out-Null
-    "// sim/run_lcd_sim.ps1: the LCD build's configuration (as build.tcl lcd)`n``define HDMI_MODE 1`n``define VIDEO_MODE 4`n``define ELVDS`n``define LCD`n``define CELL2`n``define SD2X`n``define SD100" |
+    "// sim/run_lcd_sim.ps1: the LCD build's configuration (as build.tcl lcd)`n``define HDMI_MODE 1`n``define VIDEO_MODE 4`n``define ELVDS`n``define LCD`n``define CELL2`n``define FSTORE`n``define SD2X`n``define SD100" |
         Set-Content -Encoding ascii lcd_cfg\build_config.vh
     $srcs = 'top', 'lcd_out', 'video_timing', 'uart', 'ctrl_regs', 'panel', 'lane_ram', 'cyclic_ca', 'xfade', 'sdram', 'sdram_cdc', 'sdram_test', 'sdram_cal', 'sdram_arb', 'seqmul', 'noise_field', 'i2s_rx', 'feedback', 'gp', 'geng', 'audio_tap', 'smooth', 'oglitch', 'attractor', 'nobrain' |
         ForEach-Object { Join-Path $root "src\$_.v" }

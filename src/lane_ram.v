@@ -18,25 +18,39 @@ module lane_ram #(
     wire [3:0]  be = {{(4-LANES){1'b0}}, wl};
     wire [31:0] di = {4{{(8-W){1'b0}}, wd}};
     wire [31:0] dout;
+    byte_ram u_ram (.clk(clk), .we(we), .be(be), .wa(wa), .wd(di), .ra(ra), .q(dout));
+    genvar g;
+    generate for (g = 0; g < LANES; g = g + 1) begin : g_q
+        assign q[g*W +: W] = dout[8*g +: W];
+    end endgenerate
+endmodule
+
+// The block RAM itself: 512 x 32, one write port with byte enables, one read port (data one clock after the address).
+`default_nettype none
+module byte_ram (
+    input  wire        clk,
+    input  wire        we,
+    input  wire [3:0]  be,
+    input  wire [8:0]  wa,
+    input  wire [31:0] wd,
+    input  wire [8:0]  ra,
+    output wire [31:0] q
+);
 `ifdef NO_GOWIN_PRIMS
     reg [31:0] mem [0:511];
     reg [31:0] rq;
     integer l;
     always @(posedge clk) begin
-        if (we) for (l = 0; l < 4; l = l + 1) if (be[l]) mem[wa][8*l +: 8] <= di[8*l +: 8];
+        if (we) for (l = 0; l < 4; l = l + 1) if (be[l]) mem[wa][8*l +: 8] <= wd[8*l +: 8];
         rq <= mem[ra];
     end
-    assign dout = rq;
+    assign q = rq;
 `else
     SDPB #(.READ_MODE(1'b0), .BIT_WIDTH_0(32), .BIT_WIDTH_1(32), .BLK_SEL_0(3'b000), .BLK_SEL_1(3'b000),
            .RESET_MODE("SYNC")) u_ram (
-        .DO(dout), .DI(di), .BLKSELA(3'b000), .BLKSELB(3'b000),
+        .DO(q), .DI(wd), .BLKSELA(3'b000), .BLKSELB(3'b000),
         .ADA({wa, 1'b0, be}), .ADB({ra, 5'b00000}),
         .CLKA(clk), .CLKB(clk), .CEA(we), .CEB(1'b1), .OCE(1'b1), .RESETA(1'b0), .RESETB(1'b0));
 `endif
-    genvar g;
-    generate for (g = 0; g < LANES; g = g + 1) begin : g_q
-        assign q[g*W +: W] = dout[8*g +: W];
-    end endgenerate
 endmodule
 `default_nettype wire

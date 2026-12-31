@@ -145,7 +145,7 @@ ENTRIES = [
     (0, 1, 0, 64, 9, 1, 1, 0, 1),                # 133: dr_kind
     (1, 1, 0, 64, 10, 2, 1, -1, 3),              # 134: dr_music (brain; on ~3/5)
     (0, 1, 1, 64, 12, 4, 1, -7, 7),              # 135: dr_travel (drum: -2..2 parked, else travelling)
-    (1, 2, 0, 85, 4, 1, 1, -2, 1),               # 136: attr_mandala (family 4: dot mandalas; on ~1/4)
+    (1, 2, 0, 85, 4, 1, 1, 0, 1),                # 136: attr_mandala (family bit 2, on 1/2: dot mandalas ~1/4, flames ~1/4)
 ]
 
 # curated rules for jumps: (shape, radius, states, threshold)

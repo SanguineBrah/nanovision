@@ -122,7 +122,7 @@ FIELDS = {
     "attr_c":       (80, 0, 8, -128, 127, "attractor parameter c"),
     "attr_d":       (80, 8, 8, -128, 127, "attractor parameter d"),
     "attr_family":  (89, 0, 2, 0, 3, "attractor map family: 0 de Jong, 1 Clifford, 2 IFS (two complex maps, chaos game), 3 IFS + sine fold"),
-    "attr_mandala": (85, 4, 1, 0, 1, "attractor: dot mandalas instead of the map family -- layered epicycles with n-fold symmetry (n = 3 + a[4:2]), radii b / d, dot count from the density"),
+    "attr_mandala": (85, 4, 1, 0, 1, "attractor: the family's bit 2 -- with attr_family 1 a fractal flame, with 2 a flame with one swirl; with 0 or 3 dot mandalas: layered epicycles with n-fold symmetry (n = 3 + a[4:2]), radii b / d, dot count from the density"),
     "mirror":       (89, 4, 2, 0, 2, "display mirror, left-right (output only, not fed back): 0 off, 1 left side mirrored onto the right, 2 the reverse; in reduced flash one mirror only (no repeats) and the flash governor brakes sooner"),
     "mirror_axis":  (89, 8, 8, 0, 239, "mirror axis, in 2-cell steps (120 = centre)"),
     "attr_motion":  (85, 0, 3, 0, 7, "attractor: a..d ride the Lorenz x / y / z and LFO1 (depth, 0 = still)"),

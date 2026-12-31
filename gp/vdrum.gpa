@@ -10,6 +10,8 @@
 ; rowout): 0 is the identity. Off an edge, the line starts inside the drum (B1X [14]).
 ; P16 axis (px)   P17 radius (px)   P18 camera (px x 256 a frame, signed)   P19 travel (signed; 0 parked)
 ; P20 the row program hands its light in m13 (1; the director's: not radial, whose m13 is its own)
+; P22 the row program's vignette (kaleido's: strength x amount; the director's): the light falls V (x - W/2)^2 across
+;     the line, added to the drum's own, so it carries on through the drum
 ; P31 amount
 ; m16 c (px x 256)  m17 the camera, shown (px x 256)  m18 the mode (0 none, 1 whole, 2 from the left half, 3 from the
 ; right half)  m19 .. m21 u, du, ddu at the drum's first column: c - R (whole) or 0 (modes 2, 3)  m22 m23 the right
@@ -22,6 +24,7 @@
 .p 18 128
 .p 19 0
 .p 20 0
+.p 22 0
 .p 31 256
 frame:  LDI r1, W
         OUT PERIOD, r1
@@ -234,6 +237,24 @@ vlight:
         ADD r10, r10, r11
         ST 29, r10
 vld:    ST 27, r4               ; m27: D2
+        IN r13, P22             ; m5, m6 (kaleido's to lend; P22 is 0 beside any other): the vignette at the list's
+        BEQ r13, r0, vgx        ;  first column x0 (c - R when whole, else 0): its light - P22 (x0 - W/2)^2 / 2^24,
+        LD r15, 18              ;  its step P22 (W - 1 - 2 x0) / 256
+        LDI r14, 1
+        BEQ r15, r14, vg0
+        LDI r9, 0
+vg0:
+        LDI r11, W-1
+        SUB r11, r11, r9
+        SUB r11, r11, r9
+        MUL r11, r11, r13, 8
+        ST 6, r11
+        ADDI r12, r9, -W//2
+        MUL r12, r12, r12, 0
+        MUL r12, r12, r13, 24
+        SUB r12, r0, r12
+        ST 5, r12
+vgx:
         END
 vadv:   MUL r10, r12, r14, 8    ; (subroutine: along a piece n px -- u += du n + ddu n (n - 1) / 2, du += ddu n)
         ADD r11, r11, r10
@@ -312,14 +333,22 @@ ls1:
 ls2:
         OUT CL, r11
         LD r11, 28
-        MUL r11, r11, r4, 8     ; (the light x the line's)
-        OUT CL, r11
-        LD r11, 29
-        MUL r11, r11, r4, 8
-        OUT CL, r11
-        LD r11, 30
-        MUL r11, r11, r4, 8
-        OUT CL, r11
+        MUL r11, r11, r4, 8     ; (the light x the line's, + the vignette)
+        LD r10, 29
+        MUL r10, r10, r4, 8
+        LD r8, 30
+        MUL r8, r8, r4, 8
+        IN r13, P22
+        BEQ r13, r0, lv0
+        LD r14, 5
+        ADD r11, r11, r14
+        LD r14, 6
+        ADD r10, r10, r14
+        SUB r8, r8, r13
+        SUB r8, r8, r13
+lv0:    OUT CL, r11
+        OUT CL, r10
+        OUT CL, r8
         LDI r8, 3
         BEQ r3, r8, lk2
 lk1:    LD r9, 25               ; ... the left knot (ddu -D1) ...
@@ -370,9 +399,20 @@ lend:   ADD r9, r5, r7          ; ... at c + R the row program's columns again, 
         OUT CL, r2
         OUT CL, r0
         END
-lu:     BEQ r12, r0, lu0        ; (subroutine: a list u through the row program's map, m15 + m14 u, then ...
-        MUL r11, r11, r2, 16
-lu0:    ADD r11, r11, r1
+lu:     BEQ r12, r0, lu0        ; (subroutine: a list u through the row program's map, m15 + m14 u, into the wrap
+        MUL r11, r11, r2, 18    ;  range: at a quarter of its scale -- the floor's corridor squeezes up to 42 x at its
+        SAR r10, r1, 2          ;  far end, where a full u (px x 256) at the right would pass 24 bits, 256 px off
+        ADD r11, r11, r10
+        LDI r6, W*128
+        DIV r10, r11, r6, 0
+        MUL r10, r6, r10, 0
+        SUB r11, r11, r10
+        BGE r11, r0, lu1
+        ADD r11, r11, r6
+lu1:    SHL r11, r11, 2
+        LDI r6, W*512
+        RET
+lu0:    ADD r11, r11, r1        ; (scale 1) ...
 lwrap:  BLT r11, r0, lwd        ;  ... into the wrap range [0, r6); mostly in it already: no divide)
         BLT r11, r6, lwr1
 lwd:    DIV r10, r11, r6, 0

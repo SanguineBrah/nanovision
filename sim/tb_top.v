@@ -25,13 +25,18 @@ module tb_top;
     // Gowin's primitive models reference the global set/reset block by the name GSR.
     GSR GSR (.GSRI(1'b1));
 
+    // the smoother's row memory from 0, as the FPGA's (never written past the picture; undefined there, it would reach
+    // the left column's sum, where its weight is 0)
+    integer pbi;
+    initial for (pbi = 0; pbi < 512; pbi = pbi + 1) u_top.u_smooth.pb[pbi] = 24'd0;
+
     // The test pattern is gone, and the compositor's first frame is unknown (X) in simulation (its
     // pipeline and the SDRAM model start undefined; the FPGA starts at 0). So a known picture is fed
     // into the output stage instead: each 4x4 cell its own colour; check_hdmi.py --cells checks
     // every pixel against the smoothing (bilinear, the default mode) + TMDS encoding.
-    wire [7:0] cell_r = u_top.ca_x[9:2] * 8'd7 + u_top.ca_y[9:2] * 8'd3;
-    wire [7:0] cell_g = u_top.ca_x[9:2] ^ u_top.ca_y[9:2];
-    wire [7:0] cell_b = u_top.ca_y[9:2] * 8'd5 + 8'd40;
+    wire [7:0] cell_r = u_top.ca_x[9:2] * 8'd7 + u_top.y[9:2] * 8'd3;
+    wire [7:0] cell_g = u_top.ca_x[9:2] ^ u_top.y[9:2];
+    wire [7:0] cell_b = u_top.y[9:2] * 8'd5 + 8'd40;
     initial begin force u_top.ca_r = cell_r; force u_top.ca_g = cell_g; force u_top.ca_b = cell_b; end
 
     // Sample the serial pins in the middle of each bit: bits change on both edges of the serial

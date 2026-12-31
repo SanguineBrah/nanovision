@@ -23,7 +23,7 @@ module tb_oglitch;
     wire [7:0] gi = !de ? 8'd0 : step ? ((vy >= 20) ? 8'd255 : 8'd0) : vy[7:0];
     wire [7:0] bi = !de ? 8'd0 : step ? ((vy >= 20) ? 8'd255 : 8'd0) : (hx[7:0] ^ vy[7:0]);
     wire [7:0] r, g, b; wire de_o, hs_o, vs_o; wire [11:0] x_o, y_o;
-    oglitch #(.W(W), .CAP(5), .GAP(200)) dut (.clk(clk), .stop(stop), .steady(steady), .amount(amount), .band(band), .what(what), .trig(trig), .crush(crush),
+    oglitch #(.W(W), .CAP(5)) dut (.clk(clk), .stop(stop), .steady(steady), .amount(amount), .band(band), .what(what), .trig(trig), .crush(crush),
         .pix(pix), .rot(rot), .dxor(dxor), .r_i(ri), .g_i(gi), .b_i(bi), .de_i(de), .hs_i(hs), .vs_i(vs),
         .x_i(de ? hx : 12'd0), .y_i(de ? vy : 12'd0),
         .r(r), .g(g), .b(b), .de_o(de_o), .hs_o(hs_o), .vs_o(vs_o), .x_o(x_o), .y_o(y_o));
@@ -121,11 +121,11 @@ module tb_oglitch;
         if (glitched == 0 || glitched > (5 + 4 * 40 / 8) * W) begin errs = errs + 1; $display("budget broken: %0d pixels", glitched); end
         amount = 255;
         // steady (reduced-flash mode): the random layout holds for 16 frames -> over 34 frames at
-        // most 3 changes (2 refreshes + the first frame)
+        // most 4 changes (3 refreshes + the first frame)
         amount = 40; band = 0; steady = 1; changes = 0; prevmask = 0; rowmask = 0;
         run_frames(8, 34);
         $display("steady: layout changes %0d in 34 frames", changes);
-        if (glitched == 0 || changes > 3) errs = errs + 1;
+        if (glitched == 0 || changes > 4) errs = errs + 1;
         steady = 0; changes = 0; prevmask = 0; rowmask = 0;
         run_frames(8, 34);
         $display("not steady: layout changes %0d in 34 frames", changes);

@@ -35,9 +35,14 @@ module tb_top_lcd;
 
     GSR GSR (.GSRI(1'b1));
 
-    wire [7:0] cell_r = u_top.ca_x[9:2] * 8'd7 + u_top.ca_y[9:2] * 8'd3;
-    wire [7:0] cell_g = u_top.ca_x[9:2] ^ u_top.ca_y[9:2];
-    wire [7:0] cell_b = u_top.ca_y[9:2] * 8'd5 + 8'd40;
+    // the smoother's row memory from 0, as the FPGA's (never written past the picture; undefined there, it would reach
+    // the left column's sum, where its weight is 0)
+    integer pbi;
+    initial for (pbi = 0; pbi < 512; pbi = pbi + 1) u_top.u_smooth.pb[pbi] = 24'd0;
+
+    wire [7:0] cell_r = u_top.ca_x[9:2] * 8'd7 + u_top.y[9:2] * 8'd3;
+    wire [7:0] cell_g = u_top.ca_x[9:2] ^ u_top.y[9:2];
+    wire [7:0] cell_b = u_top.y[9:2] * 8'd5 + 8'd40;
     initial begin force u_top.ca_r = cell_r; force u_top.ca_g = cell_g; force u_top.ca_b = cell_b; end
 
     integer fd, n, limit;

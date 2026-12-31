@@ -33,6 +33,7 @@ module audio_tap #(
 
     reg [15:0] mem [0:(1 << AW) - 1];
     reg [AW:0] wp = 0, rp = 0;
+    wire [AW:0] fill = wp - rp;             // 0 .. 2^AW: the top bit alone means full (its own width: the pointers wrap)
     always @(posedge clk) begin
         put <= 1'b0;
         if (valid) begin
@@ -44,11 +45,11 @@ module audio_tap #(
             end else acc <= tot;
         end
         if (put) begin
-            if (wp - rp == (1 << AW)) drops <= drops + 1'b1;
+            if (fill[AW]) drops <= drops + 1'b1;
             else begin mem[wp[AW-1:0]] <= pd; wp <= wp + 1'b1; end
         end
-        if (pop && wp != rp) rp <= rp + 1'b1;
+        if (pop && fill != 0) rp <= rp + 1'b1;
         q     <= mem[rp[AW-1:0]];
-        avail <= wp - rp;
+        avail <= fill;
     end
 endmodule

@@ -3,8 +3,10 @@
 ; skipped: no aliasing); walking it at a fixed angle, with a fixed shear, turns the tube and makes it rhombic
 ; (60 degrees: a triangular look). The screen's centre sits on a mirror corner. All fixed while it shows -- the
 ; picture moving inside the chamber is the motion (turning it live would step at cell resolution). A round vignette (the per-pixel light ramp, second order) darkens toward the tube's wall.
-; P0 angle (phase)   P1 zoom (x 256)   P2 shear (x 256)   P3 / P4 the chamber (cells, rows)
+; P0 angle (phase, up to a quarter turn either way: half a turn more looks the same, but gliding to it would shrink
+;  the picture through a point)    P1 zoom (x 256)   P2 shear (x 256)   P3 / P4 the chamber (cells, rows)
 ; P5 vignette   P6 / P7 where it is (/ 256 of the room left)   P15 amount
+; (m5, m6: vdrum's, for this vignette on its drum)
 .rows
 .p 0 4000
 .p 1 256
@@ -15,7 +17,7 @@
 .p 6 128
 .p 7 128
 .p 15 256
-.walk 0 -32768 32767 0
+.walk 0 -16384 16384 0
 .walk 1 192 384 0
 .walk 2 0 160 0
 .walk 3 20*GW//480 120*GW//480 0
@@ -55,8 +57,9 @@ frame:  LDI r14, 7
         ST 15, r14              ; m15: the column shift (px x 256): 0
         IN r1, P0
         SIN r2, r1              ; sin (x 32385)
-        ADDI r3, r1, -16384         ; (a quarter turn back: the SIN gives -cos)
-        SIN r3, r3              ; c = -cos (a turn by pi - P0: any angle serves)
+        LDI r3, 16384
+        ADD r3, r1, r3
+        SIN r3, r3              ; c = cos: a turn by P0
         IN r4, P1               ; zoom (x 256)
         IN r5, P2               ; shear (x 256)
         MUL r6, r3, r4, 7

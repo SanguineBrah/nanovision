@@ -1,7 +1,8 @@
 ; Columns: the left-right mirror: source x = A + B + tri_S(x - A + PHI(y)), tri_S a
 ; mirrored repeat over S (S = 2048: one mirror). Side 1: the left side mirrored onto the right (PHI + S,
 ; B - S); side 2 the reverse. The axis tilts and waves; the fold's phase has a wave down the screen (sine ..
-; square: bands, checkerboards) that scrolls. Amount: the axis glides in from the edge, S from 2048.
+; square: bands, checkerboards) that scrolls. Amount: the axis glides in from the edge, S from 2304, the tilt,
+; the shift, the phase and the waves from 0 (at 0: the plain picture, wherever they are set).
 ; P16 axis (px)   P17 strip S (px)   P18 phase base (px)   P19 shift B (px, signed)   P20 tilt (1/64 px a line)
 ; P21 axis wave (px)   P22 its speed   P23 its wavelength (phase a line)   P24 side (1, 2)
 ; P25 phase wave (px)   P26 its period (phase a line)   P27 its shape (0 sine .. 48 square: 16ths)   P28 its scroll
@@ -30,20 +31,25 @@ frame:  LD r1, 16
         ST 17, r1               ; m17: the phase wave's scroll
         IN r3, P31
         IN r4, P17
-        LDI r5, 2048
+        LDI r5, 2304
         SUB r4, r4, r5
         MUL r4, r4, r3, 8
-        ADD r4, r4, r5          ; S (gliding from 2048)
+        ADD r4, r4, r5          ; S (gliding from 2304: room for the fold to rest 192 px off either side)
         OUT PERIOD, r4
         ST 27, r4               ; m27: S (the line's window below)
         IN r6, P24
         LDI r7, 1
-        LDI r8, 0               ; side 2: the axis glides from the left edge, no phase
+        LDI r8, -192            ; side 2: the axis glides from left of the screen (192 px off: a row program's zoom does
+                                ;  not reach the fold at amount 0), no phase
         LDI r9, 0
         BNE r6, r7, mside
-        LDI r8, W            ; side 1: from the right edge, phase + S, shift - S
+        LDI r8, W+192           ; side 1: from right of it, phase + S, shift - S
         OR r9, r4, r4
-mside:  ST 20, r9               ; m20: PHI of the side
+mside:  IN r5, P18
+        MUL r5, r5, r3, 8
+        ST 25, r5               ; (m25: PHI's base x the amount, for the shift below)
+        ADD r9, r9, r5
+        ST 20, r9               ; m20: PHI of the side + its base
         IN r5, P16
         SUB r5, r5, r8
         MUL r5, r5, r3, 8
@@ -53,21 +59,21 @@ mside:  ST 20, r9               ; m20: PHI of the side
         OUT FOLD, r1
         LDI r1, 0
         OUT DDU, r1
-        LDI r1, 1
-        SHL r1, r1, 16
-        OUT DU, r1
         LDI r2, W*512
         ST 23, r2               ; m23: 2W (px x 256)
         IN r2, P20
         SHL r2, r2, 8
         SAR r2, r2, 8
-        ST 24, r2               ; m24: the tilt, signed (once a frame: the line's clocks)
+        MUL r2, r2, r3, 0
+        ST 24, r2               ; m24: the tilt x the amount, signed (once a frame: the line's clocks)
         IN r8, P19
         SHL r8, r8, 8
         SAR r8, r8, 8
         IN r15, P31
         MUL r8, r8, r15, 8
-        ST 25, r8               ; m25: B x the amount, signed
+        LD r9, 25
+        ADD r8, r8, r9
+        ST 25, r8               ; m25: (B + PHI's base) x the amount, signed (m20 takes the base off again)
         LDI r8, 0
         LDI r9, W//2
         SHL r9, r9, 8
@@ -78,7 +84,7 @@ line:   IN r1, Y
         IN r15, P31
         LD r2, 24               ; the tilt (signed: the frame's)
         ADDI r3, r1, -H//2
-        MUL r3, r3, r2, 6       ; tilt
+        MUL r3, r3, r2, 14      ; tilt
         LD r4, 19
         ADD r4, r4, r3
         IN r5, P23
@@ -108,13 +114,22 @@ line:   IN r1, Y
         IN r6, P25
         MUL r5, r5, r6, 15
         MUL r5, r5, r15, 8      ; the phase wave
-        IN r6, P18
-        ADD r5, r5, r6
         LD r6, 20
         ADD r5, r5, r6          ; PHI
         SUB r7, r5, r4
         SHL r7, r7, 8
-        OUT START, r7           ; u = x + PHI - A
+        LD r8, 14               ; the row program's column scale: not under the fold (no room for it), but handed back
+        LDI r9, 65536           ;  about the screen's centre as the amount goes, so at 0 its map is whole (else its
+        SUB r8, r8, r9          ;  picture would jump sideways when the mirror is loaded or replaced)
+        LDI r10, 256
+        SUB r10, r10, r15
+        MUL r8, r8, r10, 8
+        ADD r9, r9, r8
+        OUT DU, r9              ; du = 1 + (m14 - 1) (1 - a)
+        LDI r10, W//2
+        MUL r8, r8, r10, 8
+        SUB r7, r7, r8
+                                ; (r7: u = x + PHI - A, at the centre)
         LD r8, 25               ; B x the amount (the frame's)
         ADD r8, r8, r4
         LD r9, 20
@@ -165,4 +180,9 @@ mlo2:   BGE r8, r9, mok
         ADD r8, r8, r10
         JMP mlo2
 mok:    OUT SHIFT, r8           ; + A + B (- S on side 1)
+        LDI r9, 255             ; (the engine shifts by whole pixels: the fraction goes with u, to the nearest pixel)
+        AND r9, r8, r9
+        ADD r7, r7, r9
+        ADDI r7, r7, 128
+        OUT START, r7
         END

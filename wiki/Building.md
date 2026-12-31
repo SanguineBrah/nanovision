@@ -2,13 +2,17 @@
 
 There are two things to build:
 
-| | HDMI build | LCD build |
+| | FPGA bitstream | BL616 brain |
 |---|---|---|
-| FPGA bitstream | `gw_sh build.tcl` | `gw_sh build.tcl lcd` |
-| BL616 brain | `make CHIP=bl616 BOARD=bl616dk` | `NV_VIDEO=lcd make CHIP=bl616 BOARD=bl616dk` (in a fresh build directory) |
+| HDMI build (1080p30) | `gw_sh build.tcl` | `make CHIP=bl616 BOARD=bl616dk` |
+| 720p build (720p60 HDMI) | `gw_sh build.tcl hd720` | `NV_VIDEO=hd720 make CHIP=bl616 BOARD=bl616dk` |
+| LCD build | `gw_sh build.tcl lcd` | `NV_VIDEO=lcd make CHIP=bl616 BOARD=bl616dk` |
 
-Ready-made bitstreams and brain images are attached to each GitHub release. You only need to build if you
-change something.
+Use a fresh build directory when you switch the brain from one build to another. A bitstream and a brain of
+different builds do not belong together.
+
+Ready-made bitstreams and brain images are attached to each GitHub release. You only need to build if you change
+something.
 
 `NV_VIDEO=lcd command` is Unix-shell syntax: it sets the variable for that one command. On Windows, set it
 first and clear it afterwards. PowerShell:
@@ -33,6 +37,8 @@ From the repository root:
 
     # HDMI, 1080p30
     gw_sh build.tcl
+    # HDMI, 720p60
+    gw_sh build.tcl hd720
     # Sipeed 5" LCD, 800x480
     gw_sh build.tcl lcd
 
@@ -45,9 +51,10 @@ The bitstream lands in `impl/pnr/nanovision.fs`.
 | `place=N`, `route=N` | another placer / router mode, for when timing misses by a hair |
 | `synonly` | synthesis only, for resource figures (`impl/gwsynthesis`) |
 
-The chip is nearly full: the LCD build uses about 96 % of the logic. After a build, check the place-and-route report
-for `ERROR` and the timing report for negative slack. If timing misses, try `place=` / `route=` values 0-4 before
-changing code.
+The chip is nearly full: the builds use about 80-84 % of the logic, spread over more than 90 % of its slices, and
+the 720p build uses every block RAM. After a build, check the place-and-route report
+for `ERROR` and the timing report for negative slack. If timing misses, try other `place=` / `route=` values (0-2;
+the defaults are 1 and 1, for the 720p build 1 and 2) before changing code.
 
 ## Geometry programs and the brain's tables
 
@@ -59,11 +66,18 @@ need Python 3.8 or later (tested with 3.10) and its standard library only.
     # writes firmware/bl616_brain/gp_tables_lcd.h
     NV_VIDEO=lcd python tools/gen_gp_tables.py
 
+The 720p build is composed as the HDMI build and uses its tables.
+
 After changing a program, run the checker. It runs every row x column pair on a model of the engine over
 whole frames and checks the clock budget, the hardware ranges, and that amount 0 is the identity:
 
     python tools/check_gp_progs.py
     NV_VIDEO=lcd python tools/check_gp_progs.py
+
+Then check that it can be replaced, and replace others, without a trace on the screen (every combination takes hours;
+`--only NAME` keeps to one program):
+
+    python tools/check_gp_swaps.py --only NAME
 
 Drift tables (`brain_tables.h`) are generated from `tools/drift_table.py` by `python tools/gen_brain_tables.py`.
 See [Geometry engine](Geometry-Engine.md) for the program format.
@@ -110,9 +124,9 @@ more each. `run_sim.ps1` checks the HDMI build and reads `src/build_config.vh`, 
 
 | Command | What it checks |
 |---|---|
-| `.\sim\run_unit.ps1` | each small module against its own bench (audio input, link, registers, line RAM, noise field, output glitch, multiplier, smoothing, stream, crossfade) |
+| `.\sim\run_unit.ps1` | each small module against its own bench (audio input, sample tap, link, registers, line RAM, noise field, output glitch, multiplier, smoothing, stream, crossfade) |
 | `.\sim\run_ca_test.ps1` | the cellular automaton against a Python model, several rules |
-| `.\sim\run_attr_test.ps1 [-Family 0..4] [-Lcd]` | the attractor's deposits against a model |
+| `.\sim\run_attr_test.ps1 [-Family 0..7] [-Lcd]` | the attractor's deposits against a model |
 | `.\sim\run_portrait_test.ps1 [-Auto] [-Win]` | the music phase portrait |
 | `.\sim\run_fb_test.ps1 [options]` | the compositor with the SDRAM model: every write-back, reduced-flash limits (`-Def SAFE`) |
 | `.\sim\run_chain_test.ps1` | the picture layer end to end (automaton, compositor, noise field, SDRAM) |
@@ -120,6 +134,7 @@ more each. `run_sim.ps1` checks the HDMI build and reads `src/build_config.vh`, 
 | `.\sim\run_panel_test.ps1` | the (planned) panel port |
 | `python tools/test_gp.py`, `python tools/test_geng.py` | the geometry processor and engine RTL against `gp_asm.py`'s model |
 | `python tools/check_gp_progs.py` (and with `NV_VIDEO=lcd`) | every allowed program pair (above) |
+| `python tools/check_gp_swaps.py` (and with `NV_VIDEO=lcd`) | every change of one program while the other shows |
 | `.\sim\run_sim.ps1`, `.\sim\run_lcd_sim.ps1` | the whole design: one frame from `top.v` to the HDMI / LCD pins, decoded and checked (`run_sim.ps1` needs the HDMI build to be the one `build.tcl` last configured; `run_lcd_sim.ps1` always checks the LCD) |
 
 Next: [Programming](Programming.md).

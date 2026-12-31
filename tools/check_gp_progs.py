@@ -434,6 +434,12 @@ def check_pair(job):
     if not rows_on and any(re.search(r"^\s*(?:\w+:\s*)?(OUT\s+FL\b|FLM\b)", open(p).read(), re.M) for p in (r, c)):
         ok = False
         out.append(f"{name:24s} writes the fetch list with the row fetch off (no .rows): the board ignores it")
+    # table entry 255 is the table-keeping programs' mark: both brains clear it to 0 whenever the row program changes,
+    # so a value a program's .table puts there is gone on the board (glass's rim light read 0 there: a black line)
+    for p in (r, c):
+        if gp_load.read_prog(p)[2].get(255):
+            ok = False
+            out.append(f"{name:24s} {os.path.basename(p)} sets table entry 255 (the director's mark, cleared on a row program change)")
     for amt in (0, 128, 256):
         for vname, pset in variants:
             try:
@@ -442,8 +448,8 @@ def check_pair(job):
                 return False, [f"{name:24s} {e}"]
             except RuntimeError as e:                  # (ran into the instruction limit: a pair's failure, not the run's)
                 return False, [f"{name:24s} amount {amt:3d}{vname}: {e}"]
-            fine = worst <= BUDGET and wf <= FRAME_BUDGET and not bad and (ident or amt != 0 or "director" in vname)   # (the director's
-            #  own fields fold the mirror whatever the amount)
+            fine = worst <= BUDGET and wf <= FRAME_BUDGET and not bad and (ident or amt != 0)   # (whatever the settings: a program
+            #  not plain at 0 jumps when it is loaded or replaced)
             ok &= fine
             if not fine or (verbose and amt == 256 and not vname):
                 out.append(f"{name:24s} amount {amt:3d}{vname}: {n:3d} words, worst line {worst:4d} clocks (budget {BUDGET}), frame {wf} (budget {FRAME_BUDGET})"

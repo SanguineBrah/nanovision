@@ -1,0 +1,49 @@
+; The stand-in that swaps a row program without stopping the engine (the director: tools/host_gp.py swap_step,
+; firmware/bl616_brain/gp_dir.c): it runs the old program, then the plain rows while the new one is written over the
+; old, then the new one. The switch happens at a frame's start only: FRAME copies P29 into the table word P30 names,
+; ROW and LINE follow that word. The column program runs on all the while.
+; P29 0 the old program, 1 plain, 2 the new   P30 [7:0] the table word (free in every program there)
+;     [8] end the old program's column list, [9] its fetch list
+; Jump targets 1000 + event: the old program's handler, 1004 + event: the new one's, 1008 + event: the column
+; program's (filled in when it is loaded; event 0 frame, 1 row, 2 line)
+frame:  IN r0, P29
+        IN r1, P30
+        OUT TP, r1
+        OUT TW, r0
+        LDI r2, 1
+        BLT r0, r2, 1000
+        BNE r0, r2, 1004
+.use swaplists
+        LDI r14, 3
+        OUT FETCH, r14          ; (from here as rows_plain)
+        LDI r14, 0
+        OUT CW, r14
+        OUT CH, r14
+        ST 15, r14
+        OUT DS, r14
+        OUT DDS, r14
+        OUT U0, r14
+        OUT DVC, r14
+        LDI r14, 65536
+        ST 14, r14
+        OUT DUC, r14
+        LDI r14, 256
+        ST 13, r14
+        OUT S0, r14
+        JMP 1008
+row:    IN r1, P30
+        TBL r0, r1
+        LDI r2, 1
+        BLT r0, r2, 1001
+        BNE r0, r2, 1005
+        IN r1, Y
+        SHR r1, r1, CL2
+        SHL r1, r1, 8
+        OUT V0, r1
+        JMP 1009
+line:   IN r1, P30
+        TBL r0, r1
+        LDI r2, 1
+        BLT r0, r2, 1002
+        BNE r0, r2, 1006
+        JMP 1010

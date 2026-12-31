@@ -15,7 +15,7 @@
 ; top bit: 0 / 30 degrees)   P4 / P5 the centre (/ 256 of the screen)   P6 / P7 the picture's point at it
 ; (/ 256)   P14 vignette   P15 amount
 ; m0 cx (the frame's; then 1 at amount 0)  m1 cy (px / lines)  m2 the period's end (px x 256, < 1916 px)  m3 PERIOD  m4 / m5 the wrap ranges
-; m6 / m7 the light's DS / DDS  m8 cx^2  m9 V a (the vignette)  m10 the entries' header  m11 FOLD
+; m6 / m7 the light's DS / DDS  m8 cx^2  m9 V a x 256 (the vignette)  m10 the entries' header  m11 FOLD
 ; m12 / m13 t0 / t1 at x = 0, dy = 0 (x 65536)
 ; Table: 0 .. 101 the six maps, 17 each: {DU, DV (x 65536 a cell); across family 0 / 1 / 2: the next map
 ; (table index) and its DU, DV less these; the source in the map's triangle F + G0 (t0 - k0) + G1 (t1 - k1):
@@ -383,14 +383,14 @@ frs1:   ADD r1, r11, r12
         MUL r1, r1, r1, 0
         ST 8, r1                ; (m8: cx^2, the vignette's)
         IN r1, P14              ; the vignette about the centre: DS = V (2 cx - 1), DDS = -512 V (x the amount)
-        MUL r1, r1, r15, 8
+        MUL r1, r1, r15, 0      ; (V a x 256: whole V a would darken in steps)
         ST 9, r1
         LD r2, 0
         SHL r2, r2, 1
         ADDI r2, r2, -1
-        MUL r2, r2, r1, 0
+        MUL r2, r2, r1, 8
         ST 6, r2
-        LDI r2, -512
+        LDI r2, -2
         MUL r2, r2, r1, 0
         ST 7, r2
         LDI r1, 1               ; (m0: amount 0 -- the fetch exactly plain; cx is done with)
@@ -771,7 +771,7 @@ line:   LD r2, 3                ; the columns: the period repeated (pixel-exact)
         LD r3, 8
         ADD r2, r2, r3
         LD r4, 9
-        MUL r2, r2, r4, 16
+        MUL r2, r2, r4, 24
         LDI r3, 256
         SUB r2, r3, r2
         OUT S0, r2

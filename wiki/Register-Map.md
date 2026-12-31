@@ -225,7 +225,7 @@ Source 0 means "none", so a depth with source 0 does nothing until a drift jump 
 | 65 | `R_ATTR` | `[7:0]` light, `[15:8]` density | strange attractor: light per point (0 off; n gives 48 + n/2), points per frame / 256. The brain boosts the light when fewer points are drawn than asked. | `0xC800` |
 | 79 | `R_ATTR_AB` | `[7:0]` a, `[15:8]` b (signed) | map parameters (meaning depends on the family; de Jong: x' = sin(a y) - cos(b x), y' = sin(c x) - cos(d y)). The board holds base + motion. | `0xB34D` (a 77, b -77) |
 | 80 | `R_ATTR_CD` | `[7:0]` c, `[15:8]` d (signed) | | `0xD633` (c 51, d -42) |
-| 85 | `R_ATTR_M` | `[2:0]` motion depth, `[3]` portrait short window, `[4]` mandala | a..d ride Lorenz x/y/z and LFO1 by depth/8 (applied by the brain: `[2:0]` has no flip-flops in the FPGA); portrait window (set by the brain); dot mandalas instead of the map family | `0x0003` |
+| 85 | `R_ATTR_M` | `[2:0]` motion depth, `[3]` portrait short window, `[4]` family bit 2 | a..d ride Lorenz x/y/z and LFO1 by depth/8 (applied by the brain: `[2:0]` has no flip-flops in the FPGA); portrait window (set by the brain); family bit 2: with family 1 a flame, 2 a flame with one swirl, 0 or 3 dot mandalas | `0x0003` |
 | 89 | `R_FORM` | `[1:0]` family, `[2]` portrait, `[3]` portrait manual, `[5:4]` mirror, `[7:6]` portrait low-pass, `[15:8]` mirror axis | map family: 0 de Jong, 1 Clifford, 2 IFS, 3 IFS + sine fold. Music phase portrait instead of the map; manual: delay 2\|a\| + 1 samples, gain \|b\|/16 (else from the music); low-pass off / ~500 / ~250 / ~120 Hz. `[5:4]`, `[15:8]` Director: mirror off / left onto right / right onto left; axis in 2-cell steps. | `0x7800` (axis 120) |
 
 ### Mirror shape (director)
@@ -245,7 +245,7 @@ Source 0 means "none", so a depth with source 0 does nothing until a drift jump 
 | 70 | `R_GLITCH2` | `[7:0]` column XOR, `[15:8]` row XOR | address XOR masks | `0x0000` |
 | 71 | `R_GLITCH3` | `[2:0]` address crush, `[5:3]` data crush, `[7:6]` rotation, `[15:8]` data XOR | clear low address bits (blocky repeats) / colour bits (posterise); channel rotation 0 none, 1 rgb -> gbr, 2 rgb -> brg, 3 swap r/b | `0x0000` |
 | 83 | `R_OGL` | `[7:0]` amount, `[9:8]` band, `[10]` slip, `[11]` hold, `[12]` colour, `[13]` pixel, `[15:14]` trigger | output glitch (on the finished picture): bands per pixel row amount/256, up to 7 / 31 / 127 / 255 rows; slip, repeat the row above, colour bends (not in reduced flash), pixel blocks; trigger 0 chance, 1 picture edges, 2 either, 3 either + slip from row brightness. **Mod. target 15** | `0x0000` |
-| 84 | `R_OGL2` | `[2:0]` colour crush, `[5:3]` pixel size, `[7:6]` rotation, `[15:8]` colour XOR | pixel block width 2^(n+1) | `0x0000` |
+| 84 | `R_OGL2` | `[2:0]` colour crush, `[5:3]` pixel size, `[7:6]` rotation, `[15:8]` colour XOR | pixel block width 2^(n+1), half that on the LCD; drift picks at most n = 4 | `0x0000` |
 
 ### Audio, drift, safety
 
@@ -325,7 +325,7 @@ reads return 0. Do not put new registers here.
 | 0x9C | `[7:0]` SDRAM calibration: passing settings (one bit each); `[11:8]` reserved, reads 0; `[14:12]` chosen capture setting; `[15]` calibration succeeded | |
 | 0x9D | `[15:0]` | attractor points drawn last frame |
 | 0x9E | `[15]` geometry engine present; `[14:0]` instructions the engine ran in its last event | |
-| 0x9F | HDMI: compositor overruns since power-up. LCD: `[7:0]` overruns, `[11:8]` LCD lines not stored last frame, `[15:12]` LCD lines short last frame | |
+| 0x9F | HDMI: compositor overruns since power-up. LCD and 720p: `[7:0]` overruns, `[11:8]` lines (720p: chunks) not stored last frame, `[15:12]` output lines short last frame | |
 | 0xA0, 0xA1 | | control-panel queue head / data (for the planned control panel; read 0 in this release; reading 0xA1 pops an entry) |
 | 0xA2 | `[3:0]` SDRAM clock phase; `[7:4]` the last display-fetch cut's line / 128; `[11:8]` first passing phase, counted from the start of the sweep (0 = −4 sixteenths); `[15:12]` length of the passing window | |
 

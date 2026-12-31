@@ -28,6 +28,8 @@ typedef struct {
     uint16_t switches;
     int32_t  mg[32];                  // the mirror's gliding parameters (as on the board; host_gp MIRROR_GLIDE)
     uint8_t  mside;                   // the mirror's side as loaded (a change glides it out and in)
+    uint8_t  sw, swk, swold;          // a swap under way: its side + 1 (0 none), its step, the program before
+    uint8_t  st;                      // frames until a loaded pair's ROW and LINE start
     uint8_t  lrows;                   // the row program last loaded (255 none yet): a change spoils the table's mark
 } gpd_t;
 

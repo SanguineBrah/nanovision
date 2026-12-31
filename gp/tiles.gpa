@@ -34,25 +34,21 @@ tv2:    OUT FETCH, r14          ; (0: plain copies)
         MUL r1, r1, r2, 8
         ADDI r1, r1, 256
         ST 1, r1                ; m1: s (x 256)
-        IN r3, P2
-        SHL r3, r3, 8
-        SAR r3, r3, 8
-        LD r4, 0
-        ADD r4, r4, r3
+        ST 5, r1                ; (s, across the snippet)
+        IN r2, P2
+        SHL r2, r2, 8
+        SAR r2, r2, 8
+        LD r1, 0
         LDI r5, GH
         SHL r5, r5, 8
         LDI r6, 0
         BEQ r9, r6, tc1
         SHL r5, r5, 1           ; (mirrored: the camera wraps over the mirrored period, 2 GH)
-tc1:    BGE r4, r6, tc2
-        ADD r4, r4, r5
-        JMP tc1
-tc2:    BLT r4, r5, tc3
-        SUB r4, r4, r5
-        JMP tc2
-tc3:    ST 0, r4                ; m0: camera
-        MUL r4, r4, r2, 8
-        ST 2, r4                ; m2: the camera scaled by the amount (back to 0 as it lets go)
+tc1:    LD r6, 2
+.use drift
+        ST 0, r1                ; m0: the camera as shown
+        ST 2, r3                ; m2: the amount last frame
+        LD r1, 5
         LDI r7, 256
         SUB r7, r7, r1
         LDI r8, GW//2
@@ -79,7 +75,7 @@ row:    IN r1, Y
         LDI r3, GH//2
         SHL r3, r3, 8
         ADD r1, r1, r3
-        LD r4, 2
+        LD r4, 0
         ADD r1, r1, r4
         OUT V0, r1
         END

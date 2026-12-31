@@ -60,6 +60,8 @@ module top (
     //            4 = the LCD (build.tcl lcd): 800 x 480 composed over 1080p's whole frame at 74.25 MHz -- 3960-clock
     //                lines, 625 a frame (= 2200 x 1125, ~30 Hz content; a 2 x 2 grid row gets 1.8x a
     //                2200-clock line's time); lcd_out.v stores each frame and shows it twice on its own panel timing (~60 Hz)
+    //            (build.tcl hd720: mode 2 composed as the HDMI build; hd_out.v stores each frame scaled to 1280 x 720
+    //                and sends it twice as standard 720p60 -- VIC 4, 1650 x 750, the same pixel clock)
     localparam VM       = `VIDEO_MODE;
     localparam H_ACTIVE = (VM == 4) ? 800 : (VM == 3) ? 640 : (VM == 2) ? 1920 : 1280;
     // NTSC_RATE (untested; build.tcl never sets it): the 1000/1001 'NTSC' frame rates (59.94 / 29.97 Hz).
@@ -603,6 +605,9 @@ module top (
     reg  [2:0]  cal_wq = 3'd0;                       // (the register itself updates two clocks after wr_stb)
 `ifdef LCD
     localparam [11:0] CAL_Y = 12'd581;
+`elsif HD720
+    localparam [11:0] CAL_Y = 12'd1103;              // (720p: content lines 1103-1124 = the second output frame's
+                                                     //  blanking, ~48k clocks)
 `else
     localparam [11:0] CAL_Y = V_ACTIVE + 3;
 `endif
@@ -625,8 +630,21 @@ module top (
                                                                                     //  after its drain, sdram_cal.v)
     wire        sd_hold = own || cal_busy;                                         // no grants to the clients
     wire [31:0] sd_rd_data;
+    wire        fs_idle;                                 // (the 720p frame store: no burst out; calibration waits for it)
+`ifdef HD720
+    wire        fs_tog, fs_we, fs_urg, fs_done, fs_ring_we;   // (its commands to sdram_fs.v, its buffers' ports there)
+    wire [13:0] fs_base;
+    wire [2:0]  fs_buf;
+    wire        fs_sm_en;
+    wire [9:0]  fs_sm_addr;
+    wire [31:0] fs_sm_q;
+    wire [9:0]  fs_ring_addr;
+`else
+    assign fs_idle = 1'b1;
+`endif
 `ifdef SD2X
-    // the controller on the SDRAM clock behind the bridge (sdram_cdc.v)
+    // the controller on the SDRAM clock behind the bridge (sdram_cdc.v); the 720p build's controller takes the
+    // frame store's chunks beside it (sdram_fs.v)
     wire        s_req, s_we, s_ready, s_rd_valid, s_init;
     wire [20:0] s_addr;
     wire [31:0] s_wdata, s_rd_data;
@@ -639,7 +657,11 @@ module top (
         .ready(sd_ready), .rd_valid(sd_rd_valid), .rd_data(sd_rd_data), .init_done(sd_init),
         .clk_sd(clk_sd), .rst_sd(rst_sd), .s_req(s_req), .s_we(s_we), .s_addr(s_addr), .s_wdata(s_wdata),
         .s_wm(s_wm), .s_rd_sel(s_rd_sel), .s_ready(s_ready), .s_rd_valid(s_rd_valid), .s_rd_data(s_rd_data), .s_init_done(s_init), .idle(sd_idle));
-`ifdef SD100
+`ifdef HD720
+    sdram_fs u_sdram (
+        .c_tog(fs_tog), .c_we(fs_we), .c_base(fs_base), .c_buf(fs_buf), .c_urg(fs_urg), .c_done(fs_done),
+        .sm_en(fs_sm_en), .sm_addr(fs_sm_addr), .sm_q(fs_sm_q), .ring_we(fs_ring_we), .ring_addr(fs_ring_addr),
+`elsif SD100
     // (99 MHz, 10.1 ns: tRP / tRCD 18 ns, tRAS 42 ns, tWR 15 ns, tRFC 66 ns, refresh every 14.1 us)
     sdram #(.T_INIT_CYCLES(30000), .CL(2), .T_RP(2), .T_RCD(2), .T_RAS(5), .T_WR(2), .T_RFC(7), .T_MRD(2), .T_REFI(1400)) u_sdram (
 `else
@@ -647,9 +669,8 @@ module top (
     sdram #(.T_INIT_CYCLES(30000), .CL(3), .T_RP(3), .T_RCD(3), .T_RAS(7), .T_WR(2), .T_RFC(10), .T_MRD(2), .T_REFI(1800)) u_sdram (
 `endif
         .clk(clk_sd), .clk_o(clk_sd_p), .rst(rst_sd), .rd_sel(s_rd_sel),
-        .req(s_req), .we(s_we),
-        .addr(s_addr), .wdata(s_wdata), .wm(s_wm),
-        .ready(s_ready), .rd_valid(s_rd_valid), .rd_data(s_rd_data), .init_done(s_init),
+        .req(s_req), .we(s_we), .addr(s_addr), .wdata(s_wdata), .wm(s_wm), .ready(s_ready), .rd_valid(s_rd_valid),
+        .rd_data(s_rd_data), .init_done(s_init),
 `else
     assign sd_idle = 1'b1;                               // (one clock domain: reads return within ~7 clocks; the drain's 16)
     sdram u_sdram (
@@ -713,6 +734,18 @@ module top (
     wire [20:0] a2_addr;
     wire [31:0] a2_wdata;
     wire [3:0]  a2_wm;
+`ifdef HD720
+    // (720p: the fetch first. It has one line's time, the CA and the compositor four; the replay fills what they leave)
+    sdram_arb u_arb2 (
+        .clk(clk_pix), .rst(rst | own),
+        .c0_req(rdr_req), .c0_we(1'b0), .c0_addr(rdr_addr), .c0_wdata(32'd0), .c0_wm(4'd0),
+        .c0_ready(rdr_ready), .c0_rvalid(rdr_rvalid),
+        .c1_req(cf_req), .c1_we(cf_we), .c1_addr(cf_addr), .c1_wdata(cf_wdata), .c1_wm(cf_wm),
+        .c1_ready(cf_ready), .c1_rvalid(cf_rvalid),
+        .req(a2_req), .we(a2_we), .addr(a2_addr), .wdata(a2_wdata), .wm(a2_wm),
+        .ready(a2_ready), .rd_valid(a2_rvalid)
+    );
+`else
     sdram_arb u_arb2 (
         .clk(clk_pix), .rst(rst | own),
         .c0_req(cf_req), .c0_we(cf_we), .c0_addr(cf_addr), .c0_wdata(cf_wdata), .c0_wm(cf_wm),
@@ -722,13 +755,14 @@ module top (
         .req(a2_req), .we(a2_we), .addr(a2_addr), .wdata(a2_wdata), .wm(a2_wm),
         .ready(a2_ready), .rd_valid(a2_rvalid)
     );
-    wire        lo_req, lo_urg, lo_we, lo_ready, lo_rvalid;   // (the LCD's stored picture)
+`endif
+    wire [7:0]  lo_late;                                      // (the stored picture's late counts: LCD or 720p)
+`ifdef LCD
+    wire        lo_req, lo_urg, lo_we, lo_ready, lo_rvalid;   // (the stored picture)
     wire        lo_hi_ready, lo_hi_rvalid;
-    wire [7:0]  lo_late;
     wire [20:0] lo_addr;
     wire [31:0] lo_wdata;
-`ifdef LCD
-    // the LCD's stored picture while no deadline is near (lcd_out.v m_urg low): below the picture
+    // the stored picture while no deadline is near (lcd_out.v m_urg low): below the picture
     // fetch, above the deposit engines; near a deadline it asks first of all (u_arb5)
     wire        aL_req, aL_we, aL_ready, aL_rvalid, lo_lz_ready, lo_lz_rvalid;
     wire [20:0] aL_addr;
@@ -780,7 +814,7 @@ module top (
         .ready(a4_ready), .rd_valid(a4_rvalid)
     );
 `ifdef LCD
-    // (first of all once a deadline is near; else u_arbL) the LCD's stored picture (lcd_out.v)
+    // (first of all once a deadline is near; else u_arbL) the stored picture (lcd_out.v)
     sdram_arb u_arb5 (
         .clk(clk_pix), .rst(rst | own),
         .c0_req(lo_req && lo_urg), .c0_we(lo_we), .c0_addr(lo_addr), .c0_wdata(lo_wdata), .c0_wm(4'd0),
@@ -804,7 +838,7 @@ module top (
     sdram_cal u_cal (
 `endif
         .clk(clk_pix), .rst(rst), .start(cal_start), .busy(cal_busy), .ok(cal_ok), .best(cal_best),
-        .pass(cal_pass), .try_sel(cal_try), .phase(cal_ph), .wrun(cal_wrun), .wstart(cal_wst), .own(cal_own), .quiet(!(arb_req && !cal_busy) && sd_idle), .req(cal_req), .we(cal_we), .addr(cal_addr), .wdata(cal_wdata),
+        .pass(cal_pass), .try_sel(cal_try), .phase(cal_ph), .wrun(cal_wrun), .wstart(cal_wst), .own(cal_own), .quiet(!(arb_req && !cal_busy) && sd_idle && fs_idle), .req(cal_req), .we(cal_we), .addr(cal_addr), .wdata(cal_wdata),
         .ready(sd_ready), .rd_valid(sd_rd_valid), .rd_data(sd_rd_data));
 `ifdef MEMTEST
     sdram_test u_memtest (
@@ -914,7 +948,7 @@ module top (
     // R_FB: [0] feedback on, [3:1] blend mode, [4] sub-cell dither, [6:5] output smoothing (below)
     wire [7:0]  ca_r, ca_g, ca_b;
     wire        ca_de, ca_hs, ca_vs;
-    wire [11:0] ca_x, ca_y;
+    wire [11:0] ca_x;
     // Strange attractor: points drawn as light into the feedback picture (deposits). Reduced-flash
     // mode limits its light and takes it out while the flash governor is calming.
     wire        dep_buf_sel, dep_use_fb;
@@ -930,12 +964,26 @@ module top (
     wire [7:0]  at_a = rg[R_ATTR_AB][7:0], at_b = rg[R_ATTR_AB][15:8], at_c = rg[R_ATTR_CD][7:0], at_d = rg[R_ATTR_CD][15:8];
     reg at_tick = 1'b0;                                 // (registered: x == 24 on line V_ACTIVE, off the timing path)
     always @(posedge clk_pix) at_tick <= (x == 12'd23 && y == V_ACTIVE);
+`ifdef HD720
+    wire        ab_req, ab_ready;                           // (its deposits, gathered into batches: dep_batch.v)
+    wire [20:0] ab_addr;
+`endif
     attractor #(.H_ACTIVE(H_ACTIVE), .V_ACTIVE(V_ACTIVE), .CELL_LOG2(CELL_LOG2)) u_attr (
         .clk(clk_pix), .rst(rst), .tick(at_tick), .intensity(at_int), .density(rg[R_ATTR][15:8]),
         .pa(at_a), .pb(at_b), .pc(at_c), .pd(at_d), .family({rg[R_ATTR_M][4], rg[R_FORM][1:0]}), .portrait(P_PORTRAIT ? rg[R_FORM][2] : 1'b0), .pfilt(rg[R_FORM][7:6]), .pauto(!rg[R_FORM][3]), .pwin(rg[R_ATTR_M][3]), .s_v(pt_v), .s_q(pt_q),
         .use_fb(dep_use_fb), .buf_sel(dep_buf_sel), .rd_row(dep_row), .wb_done(dep_wb_done),
-        .m_req(at_req), .m_we(at_we), .m_addr(at_addr), .m_wdata(at_wdata), .m_wm(at_wm), .m_ready(at_ready),
+`ifdef HD720
+        .m_req(ab_req), .m_addr(ab_addr), .m_ready(ab_ready),
+`else
+        .m_req(at_req), .m_addr(at_addr), .m_ready(at_ready),
+`endif
+        .m_we(at_we), .m_wdata(at_wdata), .m_wm(at_wm),
         .points(at_points));
+`ifdef HD720
+    assign at_addr[20:19] = 2'd0;
+    dep_batch u_batch (.clk(clk_pix), .rst(rst), .line(x == 12'd0), .i_req(ab_req), .i_addr(ab_addr[18:0]), .i_ready(ab_ready),
+                       .o_req(at_req), .o_addr(at_addr[18:0]), .o_ready(at_ready));
+`endif
     // The lowest-priority SDRAM port is idle (a spare client of the arbiter); status 0x9E carries the geometry
     // engine's word.
     assign ph_req = 1'b0, ph_we = 1'b0, ph_addr = 21'd0, ph_wdata = 32'd0, ph_wm = 4'd0, ph_agents = gp_stat;
@@ -954,7 +1002,7 @@ module top (
         .g_acrush(rg[R_GLITCH3][2:0]), .g_dcrush(rg[R_GLITCH3][5:3]), .g_rot(rg[R_GLITCH3][7:6]), 
         .sd_ok(mem_ok), .sd_req(fb_req), .sd_we(fb_we), .sd_addr(fb_addr), .sd_wdata(fb_wdata),
         .sd_ready(fb_ready), .sd_rd_valid(fb_rvalid), .sd_rd_data(sd_rd_data),
-        .r(ca_r), .g(ca_g), .b(ca_b), .de_o(ca_de), .hs_o(ca_hs), .vs_o(ca_vs), .x_o(ca_x), .y_o(ca_y),
+        .r(ca_r), .g(ca_g), .b(ca_b), .de_o(ca_de), .hs_o(ca_hs), .vs_o(ca_vs), .x_o(ca_x), .y_o(),
         .brightness(fb_bright),
         .gv_en(rg[R_FGOV][0]), .gv_rate(rg[R_FGOV][7:4]), .gv_max(rg[R_FGOV][15:8]),
         .gv_cfrac(rg[R_FGOV2][7:0]), .gv_margin(rg[R_FGOV2][15:8]),
@@ -970,11 +1018,14 @@ module top (
     wire [11:0] x1, y1;
     wire [7:0]  sm_r, sm_g, sm_b;
     wire        sm_de, sm_hs, sm_vs;
-    wire [11:0] sm_x, sm_y;
+    wire [11:0] sm_x;
+    // (the line number is not delayed with the picture: the timing generator's y, which has long stepped when a line's
+    //  first pixel gets here, ~15 clocks later; oglitch.v steps y1 with x1)
+    wire [11:0] sm_y = y;
     smooth #(.CELL_LOG2(CELL_LOG2)) u_smooth (
         .clk(clk_pix), .mode(P_SMOOTH ? rg[R_FB][6:5] : 2'd0),
-        .r_i(ca_r), .g_i(ca_g), .b_i(ca_b), .de_i(ca_de), .hs_i(ca_hs), .vs_i(ca_vs), .x_i(ca_x), .y_i(ca_y),
-        .r(sm_r), .g(sm_g), .b(sm_b), .de_o(sm_de), .hs_o(sm_hs), .vs_o(sm_vs), .x_o(sm_x), .y_o(sm_y)
+        .r_i(ca_r), .g_i(ca_g), .b_i(ca_b), .de_i(ca_de), .hs_i(ca_hs), .vs_i(ca_vs), .x_i(ca_x), .y_i(y),
+        .r(sm_r), .g(sm_g), .b(sm_b), .de_o(sm_de), .hs_o(sm_hs), .vs_o(sm_vs), .x_o(sm_x)
     );
 
     // Output glitch (display only): sharp bands on the finished picture. Reduced-flash mode allows
@@ -988,7 +1039,12 @@ module top (
         og_stop   <= safe_on && calm[7:6] != 2'd0;
     end
     wire [7:0] og_r, og_g, og_b;
-    oglitch #(.W(H_ACTIVE)) u_oglitch (
+`ifdef HD720
+    localparam OG565 = 1;
+`else
+    localparam OG565 = 0;
+`endif
+    oglitch #(.W(H_ACTIVE), .VS_POL(SYNC_POL), .R565(OG565)) u_oglitch (
         .clk(clk_pix), .stop(og_stop), .steady(safe_on), .amount(og_amount), .band(rg[R_OGL][9:8]), .what(og_what), .trig(rg[R_OGL][15:14]),
         .crush(rg[R_OGL2][2:0]), .pix(rg[R_OGL2][5:3]), .rot(rg[R_OGL2][7:6]), .dxor(rg[R_OGL2][15:8]),
         .r_i(sm_r), .g_i(sm_g), .b_i(sm_b), .de_i(sm_de), .hs_i(sm_hs), .vs_i(sm_vs), .x_i(sm_x), .y_i(sm_y),
@@ -1100,6 +1156,28 @@ module top (
 `else
     // ---------------- HDMI encode (TMDS video + AVI InfoFrame data island) ----------------
     wire [9:0] sym_b, sym_g, sym_r;
+`ifdef HD720
+    // 720p: the 1080p picture scaled to 1280 x 720 into the frame store (hd_out.v), each content frame sent twice on
+    // 720p60's own timing
+    wire [11:0] ox, oy;
+    wire        ode, ohs, ovs;
+    wire [7:0]  o_r, o_g, o_b;
+    hd_out #(.H_TOTAL(H_TOTAL), .V_ACTIVE(V_ACTIVE), .V_TOTAL(V_TOTAL)) u_hd (
+        .clk(clk_pix), .rst(rst), .x(x1), .y(y1), .de(de1), .r(r), .g(g), .b(b),
+        .mem_ok(mem_ok), .hold(sd_hold), .idle(fs_idle), .late(lo_late),
+        .c_tog(fs_tog), .c_we(fs_we), .c_base(fs_base), .c_buf(fs_buf), .c_urg(fs_urg), .c_done(fs_done),
+        .clk_sd(clk_sd), .sm_en(fs_sm_en), .sm_addr(fs_sm_addr), .sm_q(fs_sm_q), .ring_we(fs_ring_we), .ring_addr(fs_ring_addr), .ring_wd(s_rd_data),
+        .o_x(ox), .o_y(oy), .o_de(ode), .o_hs(ohs), .o_vs(ovs), .o_r(o_r), .o_g(o_g), .o_b(o_b)
+    );
+    hdmi_tx #(
+        .HDMI(`HDMI_MODE), .VIC(4),
+        .H_ACTIVE(1280), .H_TOTAL(1650), .V_ACTIVE(720), .V_TOTAL(750),
+        .DI_LINE(720 + 5 + 5 + 2), .DI_X(1280 + 10)
+    ) u_hdmi (
+        .clk(clk_pix), .rst(rst), .x(ox), .y(oy), .de(ode), .hs(ohs), .vs(ovs),
+        .r(o_r), .g(o_g), .b(o_b), .sym0(sym_b), .sym1(sym_g), .sym2(sym_r)
+    );
+`else
     hdmi_tx #(
         .HDMI(`HDMI_MODE), .VIC(VIC),
         .H_ACTIVE(H_ACTIVE), .H_TOTAL(H_TOTAL), .V_ACTIVE(V_ACTIVE), .V_TOTAL(V_TOTAL),
@@ -1108,6 +1186,7 @@ module top (
         .clk(clk_pix), .rst(rst), .x(x1), .y(y1), .de(de1), .hs(hs1), .vs(vs1),
         .r(r), .g(g), .b(b), .sym0(sym_b), .sym1(sym_g), .sym2(sym_r)
     );
+`endif
 
     // ---------------- Serialise + differential outputs ----------------
     wire [9:0] sym [0:3];
@@ -1163,8 +1242,8 @@ module top (
     assign amp_sd = 1'b0;
     assign sd_clk = 1'b0;
     assign led = ~{au_beat[7], rg[R_CTRL][0], rx_led != 0, hdmi_hpd, beat, pll_lock};
-`ifdef LCD
-    wire [15:0] fb_ovr_st = {lo_late, fb_overruns[7:0]};   // 0x9F: [15:12] / [11:8] LCD lines short / not stored last frame
+`ifdef FSTORE
+    wire [15:0] fb_ovr_st = {lo_late, fb_overruns[7:0]};   // 0x9F: [15:12] / [11:8] LCD / 720p lines short / not stored last frame
 `else
     wire [15:0] fb_ovr_st = fb_overruns;                  // 0x9F: compositor overruns since power-up
 `endif

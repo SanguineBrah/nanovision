@@ -2,8 +2,10 @@
 ; illusion: its size never changes while it shows (the drift's radius is taken only at
 ; amount 0 or when a travelling drum has wrapped off-screen); when it moves its surface rolls with the motion
 ; (the camera against it, no spin on top); parked, a new axis is rolled to (a row a frame at most), not jumped
-; to, and only a drum standing still spins (the drift's camera speed).
+; to, and only a drum standing still spins (the drift's camera speed) -- glass never does (optics: the picture behind stays put).
 ; m0 the camera, shown (rows x 256)  m4 the camera before the amount's blend  m1 the centre (rows x 256)  m2 R' = 1.664 R  m3 R (x 256, latched)
+; m7 the amount last frame
+; m6 (set by the program each frame): 1 spins standing still (drum), 0 holds (glass)
         IN r10, P15             ; the amount
         LD r1, 3                ; R (x 256), latched while it shows
         IN r8, P0
@@ -49,6 +51,8 @@ dw2:    ST 1, r9
         ST 2, r2                ; R' = R x 1.664
         LD r5, 0                ; the camera: moving, the program's own (droll: drum rolls it, glass holds
         BNE r11, r7, droll      ;  it -- optics; each jumps back to dcam); standing still, the drift's spin
+        LD r4, 6                ; (m6 0: glass -- no spin, the camera holds)
+        BEQ r4, r7, dcam
         IN r4, P2
         SHL r4, r4, 8
         SAR r4, r4, 8
@@ -64,8 +68,15 @@ dc1:    BLT r5, r12, dc2
 dc2:    BGE r5, r13, dc3
         ADD r5, r5, r6
         JMP dc2
-dc3:    ST 0, r5
-        LDI r12, 64             ; m4: the camera before the blend (the shown one / a; below a quarter the
-        MAX r12, r10, r12       ;  shown one fades out with the amount)
+dc3:    LD r12, 7               ; (the amount falling: the camera shrinks with it, home when the effect is gone)
+        BGE r10, r12, dc4
+        DIV r6, r10, r12, 14
+        MUL r5, r5, r6, 14
+dc4:    BNE r10, r7, dc5
+        LDI r5, 0
+dc5:    ST 7, r10
+        ST 0, r5
+        LDI r12, 1              ; m4: the camera before the blend (the shown one / a)
+        MAX r12, r10, r12
         DIV r5, r5, r12, 8
         ST 4, r5

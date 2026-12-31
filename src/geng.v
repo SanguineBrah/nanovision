@@ -153,13 +153,15 @@ module geng #(
         if (cl_we) lram[cl_wa] <= cl_wd;
         lq <= lram[lr_a];
     end
-    reg  [11:0] pcnt = 12'd0;                                       // the pixel the stepper is on
+    reg  [11:0] pcnt = 12'd2;                                       // the pixel the stepper is on, + 2
     reg         cb = 1'b0;                                          // the line's bank
     reg         rd_p = 1'b0, rd_v = 1'b0;                           // a word asked for (lr_a set) / arrived (lq)
     reg         need_h = 1'b1;                                      // the next word is a header
     reg  [6:0]  efl = 7'd0;
     reg  [5:0]  erem = 6'd0;                            // the entry's flags, the fields still to come
-    reg  [23:0] fq0 = 24'd0, fq1 = 24'd0, fq2 = 24'd0, fq3 = 24'd0;   // the words read ahead (a FIFO of 4)
+    reg  [23:0] fq [0:3];                                           // the words read ahead (a FIFO of 4)
+    integer fi;
+    initial for (fi = 0; fi < 4; fi = fi + 1) fq[fi] = 24'd0;
     reg  [1:0]  fh = 2'd0, ft = 2'd0;
     reg  [2:0]  fc = 3'd0;
     reg  [11:0] ex = 12'd0;
@@ -167,7 +169,7 @@ module geng #(
     reg  [23:0] eu = 24'd0, ed = 24'd0, edd = 24'd0, es = 24'd0, eds = 24'd0, edds = 24'd0;
     reg         seg_now = 1'b0;                                     // (the next pixel is the entry's: registered)
     wire [5:0]  elow = erem & (~erem + 1'b1);                       // the field this word fills (the lowest still to come)
-    wire [23:0] fw   = (fh == 2'd0) ? fq0 : (fh == 2'd1) ? fq1 : (fh == 2'd2) ? fq2 : fq3;   // the FIFO's head
+    wire [23:0] fw   = fq[fh];   // the FIFO's head
     wire [5:0]  hfl  = fw[17:12];                                   // (a header's fields; fw [18]: the light back to the line's)
     wire        f_pop  = (fc != 3'd0) && !efull;
     wire [2:0]  f_room = fc + {2'd0, rd_p} + {2'd0, rd_v};          // (taken or on its way)
@@ -202,14 +204,16 @@ module geng #(
     wire [9:0]  cwn = (o_cw[23:9] != 0 || o_cw[8:0] == 0 || o_cw[8:0] > GW) ? GW : {1'b0, o_cw[8:0]};
     wire [9:0]  chn = (o_ch[23:9] != 0 || o_ch[8:0] == 0 || o_ch[8:0] > GH) ? GH : {1'b0, o_ch[8:0]};
     reg  [8:0]  f_t = 9'd0;
-    reg  [9:0]  f_iss = 10'd0, f_ret = 10'd0;
+    reg  [9:0]  f_ret = 10'd0;
     reg         f_act = 1'b0, f_pre = 1'b0;
     reg  [5:0]  f_pc = 6'd0;                                         // pre-wrap clocks
     reg  [20:0] f_base = 21'd0;
     reg  [31:0] nu = 32'd0, nv = 32'd0;                             // the queued cell's (u, v), wrapped
     reg  [39:0] fdu = 40'd0, fdv = 40'd0;                           // the steps (24 fraction bits)
-    reg  [31:0] fddu = 32'd0, fddv = 32'd0;                         // their steps (x 2^24)
-    reg  [9:0]  kq = 10'd0;                                          // the queued cell
+    reg  [31:0] fddu = 32'd0, fddv = 32'd0;                         // their steps (x 2^24); while the start is
+                                                                    //  wrapped: the first cell's step (fdu, fdv: 0)
+    reg  [9:0]  kn = 10'd1;                                          // the cell after the queued one (none queued: after the last
+                                                                    //  asked for): the next to compute
     reg         qv = 1'b0;                                           // (queued)
     reg         f_prime = 1'b0;
     reg  [7:0]  f_mc = 8'd0;
@@ -218,20 +222,25 @@ module geng #(
     reg  [9:0]  p_a = 10'd0;
     // (u, v) + their steps, wrapped, from registers only: the bus's ready just takes it (timing: ready -> the
     // adders would miss 74.25 MHz)
-    wire [31:0] u_a = nu + (f_pre ? 32'd0 : fdu[39:8]), u_b = u_a - RU, u_c = u_a + RU;
-    wire [31:0] v_a = nv + (f_pre ? 32'd0 : fdv[39:8]), v_b = v_a - RV, v_c = v_a + RV;
-    wire [31:0] u_n = u_a[31] ? u_c : !u_b[31] ? u_b : u_a;
-    wire [31:0] v_n = v_a[31] ? v_c : !v_b[31] ? v_b : v_a;
+    // (one add / subtract corrects either way: + the range below 0, else - the range, taken unless that is below 0;
+    //  the range is whole cells, so only the upper halves)
+    wire [31:0] u_a = nu + fdu[39:8];
+    wire [31:0] v_a = nv + fdv[39:8];
+    wire [15:0] u_r = u_a[31] ? u_a[31:16] + RU[31:16] : u_a[31:16] - RU[31:16];
+    wire [15:0] v_r = v_a[31] ? v_a[31:16] + RV[31:16] : v_a[31:16] - RV[31:16];
+    wire [31:0] u_n = {(u_a[31] || !u_r[15]) ? u_r : u_a[31:16], u_a[15:0]};
+    wire [31:0] v_n = {(v_a[31] || !v_r[15]) ? v_r : v_a[31:16], v_a[15:0]};
+    wire [39:0] fdu_s = fdu + {{8{fddu[31]}}, fddu}, fdv_s = fdv + {{8{fddv[31]}}, fddv};
     wire [9:0]  iu = nu[25:16], iv = nv[25:16];
     wire [9:0]  fu = (f_mu && iu >= pu) ? {pu, 1'b0} - 10'd1 - iu : iu;   // (folded back: mirrored)
     wire [9:0]  fvv = (f_mv && iv >= pv) ? {pv, 1'b0} - 10'd1 - iv : iv;
     wire [8:0]  cu = fu[8:0] + ox, cv = fvv[8:0] + oy;                    // (+ the chamber's corner)
     assign      f_start = d_r && rows_on && !e_r && (!rm || (t_y & (CELL - 1)) == 1 || t_y == 12'd0);
-    wire        f_hit = ffull && fex == {2'd0, kq + 1'b1};               // (the next cell has an entry)
+    wire        f_hit = ffull && fex == {2'd0, kn};                      // (the next cell has an entry)
     wire [31:0] u_nx = (f_hit && ffl[0]) ? {fe_u, 8'd0} : u_n;
     wire [31:0] v_nx = (f_hit && ffl[1]) ? {fe_v, 8'd0} : v_n;
-    wire        f_take = qv && f_iss != GW - 1 && ((req && ready) || (!req && f_act && f_iss + 1'b1 == kq));   // (the queued cell asked for)
-    wire        f_adv = f_act && !f_unk && kq != GW - 1 && (!qv || f_take);
+    wire        f_take = qv && (req ? ready : f_act);                    // (the queued cell asked for)
+    wire        f_adv = f_act && !f_unk && kn != GW && (!qv || f_take);
     function [7:0] sat8; input [7:0] a, b; reg [8:0] t; begin t = a + b; sat8 = t[8] ? 8'hFF : t[7:0]; end endfunction
     always @(posedge clk) begin
         if (frame) begin miss <= f_mc; f_mc <= 8'd0; end
@@ -242,11 +251,11 @@ module geng #(
             lb_wa <= p_a;
             lb_wd <= {sat8(p_d[23:16], p_d[31:24]), sat8(p_d[15:8], p_d[31:24]), sat8(p_d[7:0], p_d[31:24])};
         end
-        if (e_r) begin
-            rows_on <= c_run && c_rows && use_fb;
-            if (!(c_run && c_rows && use_fb)) begin f_act <= 1'b0; f_pre <= 1'b0; f_prime <= 1'b0; req <= 1'b0; end                        // (switched between rows: a stopped engine,
-                                                                         //  e.g. while a program loads, hands the rows
-                                                                         //  back to the compositor within a row)
+        if (e_r) rows_on <= c_run && c_rows && use_fb;
+        if (e_r && !(c_run && c_rows && use_fb)) begin              // (switched between rows: a stopped engine, e.g. while a
+            f_act <= 1'b0; f_pre <= 1'b0; f_prime <= 1'b0; req <= 1'b0;   //  program loads, hands the rows back to the compositor
+                                                                    //  within a row. Else a running fetch goes on: it must
+                                                                    //  not miss a clock in which its request is taken)
         end else if (f_start) begin
             // the ROW program ended and asks for a fetch: line mode every line (the line buffer's half by the line's
             // parity), row mode (FETCH bit 2) once a grid row (by the row's); the one before is cut if unfinished
@@ -259,31 +268,27 @@ module geng #(
             ox <= (cwn == GW) ? 9'd0 : o_cx[8:0]; oy <= (chn == GH) ? 9'd0 : o_cy[8:0];
             RU <= {o_fetch[0] ? {cwn, 1'b0} : {1'b0, cwn}, 16'd0} ; RV <= {o_fetch[1] ? {chn, 1'b0} : {1'b0, chn}, 16'd0};
             nv <= {o_v0[23:0], 8'd0}; nu <= {o_u0[23:0], 8'd0};             // (x 256 -> 16 fraction bits)
-            fdu <= {{8{o_duc[23]}}, o_duc, 8'd0}; fdv <= {{8{o_dvc[23]}}, o_dvc, 8'd0};
-            fddu <= 32'd0; fddv <= 32'd0;
+            fdu <= 40'd0; fdv <= 40'd0; fddu <= {o_duc, 8'd0}; fddv <= {o_dvc, 8'd0};
             fbk <= fl_bank; fn <= fl_n; frp <= 8'd0; f_nh <= 1'b1; ffull <= 1'b0; frem <= 6'd0;
-            kq <= 10'd0; qv <= 1'b1;
+            kn <= 10'd1; qv <= 1'b1;
             f_pre <= 1'b1; f_pc <= 6'd63;
         end else if (f_pre) begin                                        // wrap the start into range (64 clocks)
             nu <= u_n; nv <= v_n; f_pc <= f_pc - 1'b1;
             if (f_pc == 6'd0) begin f_pre <= 1'b0; f_prime <= 1'b1; end
         end else if (f_prime) begin                                      // the first cell (cell 0, queued)
-            f_prime <= 1'b0; f_act <= 1'b1; f_iss <= 10'd0; f_ret <= 10'd0;
+            f_prime <= 1'b0; f_act <= 1'b1;
+            fdu <= fdu_s; fdv <= fdv_s; fddu <= 32'd0; fddv <= 32'd0;     // (0 + the first step)
+            f_ret <= 10'd0;
             req <= 1'b1; addr <= f_base | {3'd0, cv, cu}; qv <= 1'b0;
         end else begin
-            // the queue: (nu, nv) is cell kq's, asked for in turn; the next computed (stepped, or an entry's) as
+            // the queue: (nu, nv) is cell kn - 1's, asked for in turn; the next computed (stepped, or an entry's) as
             // soon as the list says whether it has one (else the fetch waits: req drops, then rises again)
-            if (req && ready) begin                                      // (the cell asked for is taken)
-                if (f_iss == GW - 1) req <= 1'b0;
-                else if (qv) begin f_iss <= f_iss + 1'b1; addr <= f_base | {3'd0, cv, cu}; end
-                else req <= 1'b0;
-            end else if (f_take) begin
-                req <= 1'b1; f_iss <= f_iss + 1'b1; addr <= f_base | {3'd0, cv, cu};
-            end
+            if (f_take) begin req <= 1'b1; addr <= f_base | {3'd0, cv, cu}; end
+            else if (ready) req <= 1'b0;                                 // (the cell asked for is taken, none queued)
             if (f_adv) begin
-                nu <= u_nx; nv <= v_nx; kq <= kq + 1'b1; qv <= 1'b1;
-                fdu <= (f_hit && ffl[2]) ? {{8{fe_du[23]}}, fe_du, 8'd0} : fdu + {{8{fddu[31]}}, fddu};
-                fdv <= (f_hit && ffl[3]) ? {{8{fe_dv[23]}}, fe_dv, 8'd0} : fdv + {{8{fddv[31]}}, fddv};
+                nu <= u_nx; nv <= v_nx; kn <= kn + 1'b1; qv <= 1'b1;
+                fdu <= (f_hit && ffl[2]) ? {{8{fe_du[23]}}, fe_du, 8'd0} : fdu_s;
+                fdv <= (f_hit && ffl[3]) ? {{8{fe_dv[23]}}, fe_dv, 8'd0} : fdv_s;
                 if (f_hit && ffl[4]) fddu <= {{8{fe_ddu[23]}}, fe_ddu};
                 if (f_hit && ffl[5]) fddv <= {{8{fe_ddv[23]}}, fe_ddv};
             end else if (f_take) qv <= 1'b0;
@@ -324,9 +329,8 @@ module geng #(
     wire [31:0] lsel = ov ? oa : sa;
     wire [31:0] d_u = ph_step ? {{8{dacc[31]}}, dacc[31:8]} : 32'd0;
     wire [31:0] w_a = w + d_u;
-    wire [31:0] w_b = w_a - rr;
-    wire [31:0] w_c = w_a + rr;
-    wire        wrap_on = (rr != 32'd0);
+    wire [15:0] w_r = w_a[31] ? w_a[31:16] + rr[31:16] : w_a[31:16] - rr[31:16];   // (as u_r; no wrap: rr 0)
+    wire [31:0] w_n = {(w_a[31] || !w_r[15]) ? w_r : w_a[31:16], w_a[15:0]};
     // per pixel: the fold, the shift, the bounce
     reg  [15:0] c1 = 16'd0, c2 = 16'd0;
     reg  [8:0]  l1 = 9'd256, l2 = 9'd256;
@@ -352,7 +356,7 @@ module geng #(
             oa <= 32'd0; doa <= 32'd0; ddo <= 32'd0; ov <= 1'b0;
             dsa  <= {o_ds[23:0], 8'd0};
             dds  <= {{8{o_dds[23]}}, o_dds};
-            pcnt <= 12'd0;
+            pcnt <= 12'd2;
             cb <= cl_bank; cn <= c_run ? cl_n : 8'd0; crp <= 8'd0;   // (the list: read from the top)
             rd_p <= 1'b0; rd_v <= 1'b0; need_h <= 1'b1; erem <= 6'd0; efull <= 1'b0; seg_now <= 1'b0;
             fh <= 2'd0; ft <= 2'd0; fc <= 3'd0;
@@ -365,7 +369,7 @@ module geng #(
                 crp <= crp + 1'b1; rd_p <= 1'b1;
             end
             if (rd_v) begin
-                case (ft) 2'd0: fq0 <= lq; 2'd1: fq1 <= lq; 2'd2: fq2 <= lq; default: fq3 <= lq; endcase
+                fq[ft] <= lq;
                 ft <= ft + 1'b1;
             end
             fc <= fc + {2'd0, rd_v} - {2'd0, f_pop};
@@ -385,11 +389,11 @@ module geng #(
                     if ((erem & ~elow) == 6'd0) begin efull <= 1'b1; need_h <= 1'b1; end
                 end
             end
-            seg_now <= (ph_step && efull && pcnt + 12'd2 == ex)           // (next clock: the step into pixel x;
+            seg_now <= (ph_step && efull && pcnt == ex)           // (next clock: the step into pixel x;
                     || (x == XS - 2 && efull && ex == 12'd0);                //  x 0: just before the line's first pixel)
             if (seg_now) efull <= 1'b0;
             // wrap (before stepping: up to ~250 corrections bring the start into range)
-            w <= (seg_now && efl[0]) ? {eu, 8'd0} : !wrap_on ? w_a : w_a[31] ? w_c : !w_b[31] ? w_b : w_a;
+            w <= (seg_now && efl[0]) ? {eu, 8'd0} : w_n;
             if (seg_now && efl[1]) dacc <= {ed, 8'd0};
             else if (ph_step) dacc <= dacc + ddu;
             if (seg_now && efl[2]) ddu <= {{8{edd[23]}}, edd};

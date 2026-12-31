@@ -23,7 +23,7 @@ import drift_table  # noqa: E402
 
 R_DRIFT = 61
 R_CAF, R_CAG = 86, 87
-R_FORM = 89                                   # [1:0] attractor family
+R_FORM, R_ATTR_M = 89, 85                     # [1:0] attractor family; [4] its bit 2
 ATTR_A = 56                                   # drift table: attr_a .. attr_d are 56 .. 59 (tools/drift_table.py)
 # Curated "generations" rules (cyclic_ca.v family 1), picked from a scan of 1600 random rules on a
 # software model for activity + spatial structure, then by eye: (shape, radius, states, birth lo,
@@ -156,7 +156,7 @@ class HostDrift:
             e = self.table[cand]
             if not g[e["grp"]] or any(x and x[0] == cand for x in self.walkers) or e["reg"] in held:
                 return
-            lib = self.attr.pick(self.b.read(R_FORM)) if self.attr and ATTR_A <= cand <= ATTR_A + 3 else None
+            lib = self.attr.pick(self.b.read(R_FORM), self.b.read(R_ATTR_M) & 0x10) if self.attr and ATTR_A <= cand <= ATTR_A + 3 else None
             if lib and self.rng.randrange(4):
                 # an attractor parameter: mostly a whole set that draws well (the search's library,
                 # for the current family); the other three parameters become goals, walked next
@@ -248,8 +248,10 @@ class HostDrift:
         elif jk == 6:
             if bit(15):
                 x = ((bit(8, 6) << 2) | bit(0, 2)) if bit(14) else 0
-                c3 = bit(0, 3)
-                new = (x << 8) | (bit(6, 2) << 6) | (bit(3, 3) << 3) | (0 if c3 > 5 else c3)
+                c3, px = bit(0, 3), bit(3, 3)
+                if px > 4:
+                    px -= 4                                  # (pixel blocks 32 px at most: wider ones look like broken lines)
+                new = (x << 8) | (bit(6, 2) << 6) | (px << 3) | (0 if c3 > 5 else c3)
             else:
                 d, a = bit(3, 3), bit(0, 3)
                 new = (cur & 0xFF00) | (bit(6, 2) << 6) | ((0 if d > 5 else d) << 3) | (0 if a > 4 else a)

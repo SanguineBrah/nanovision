@@ -29,14 +29,16 @@ line-level music source and a display, and it follows the music.
   ITU-R BT.1702 / WCAG 2.3.1. It limits flashes, not striped or repeating patterns. It reduces the risk; it does
   not remove it.
 
-Two builds: **HDMI** at 1080p30, and the Sipeed **5" 800 x 480 LCD**.
+Three builds: **HDMI** at 1080p30, HDMI at **720p60** for monitors that refuse 1080p30, and the Sipeed
+**5" 800 x 480 LCD**.
 
 ## Getting started
 
 1. **Hardware:** a Tang Nano 20K, a PCM1808 ADC module, a display, a USB charger to run it, and a PC to program
    it. On a computer's USB port the brain doesn't start, so run it from the charger. See [Hardware](wiki/Hardware.md).
-2. **Images:** download the matching pair from the latest release (`nanovision_hdmi.fs` + `brain_hdmi.bin`, or
-   `nanovision_lcd.fs` + `brain_lcd.bin`), or build them ([Building](wiki/Building.md)).
+2. **Images:** download the matching pair for your display from the latest release (`nanovision_hdmi.fs` +
+   `brain_hdmi.bin`, `nanovision_720p.fs` + `brain_720p.bin`, or `nanovision_lcd.fs` + `brain_lcd.bin`), or build
+   them ([Building](wiki/Building.md)).
 3. **Program the board:** [Programming](wiki/Programming.md).
 
 ## Documentation

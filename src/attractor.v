@@ -34,6 +34,11 @@
 //               half height whatever the radii. Dots a frame: drift's density walk (512 x (1 + density[6:3]),
 //               dotted .. solid), but never fewer than the curve needs to be made out: its length
 //               (~g (1 + |k1 r1| + |k2 r2|)) over ~0.7 cell a dot, up to 16384.
+//   5 flame, 6 flame with one swirl: fractal flames, the IFS with offsets +-1 and the "swirl" variation: a map's
+//               result (x, y) is turned by its own r^2:  x' = x sin t - y cos t,  y' = x cos t + y sin t,
+//               t = r^2 / 4 turns. 5: after both maps; 6: after A's only. (Small |A|, |B| draw next to
+//               nothing.) A swirled point takes three times the steps of an IFS point
+//   7 mandala, as 4 (drift's family bits then give the mandala and the flames equal shares)
 //
 // Music phase portrait (`portrait`, overrides the family): each point is (s[t], s[t - d]) of the
 // audio (24 kHz mono, audio_tap.v), t random within the last 512 samples (21 ms; pwin: 128, 5 ms -- a
@@ -62,7 +67,7 @@ module attractor #(
     input  wire [7:0]  intensity,       // light per point (0 = off)
     input  wire [7:0]  density,         // points per frame / 256
     input  wire [7:0]  pa, pb, pc, pd,  // map parameters (signed)
-    input  wire [2:0]  family,          // map family (above; 4 mandala)
+    input  wire [2:0]  family,          // map family (above)
     input  wire        portrait,        // music phase portrait (above)
     input  wire [1:0]  pfilt,           //   its low-pass (above)
     input  wire        pauto,           //   delay and gain from the music (above; R_FORM bit 3 = 0)
@@ -88,6 +93,7 @@ module attractor #(
     // number format is the screen's edge, not a visible line inside it
     localparam integer SX = GW / 4;
     localparam integer SY = GH / 4;
+    localparam signed [9:0] SXS = SX, SYS = SY;
     // the mandala is round: x scaled by GH / GW -- 9/16 on HDMI's grid, 3/5 on the LCD's (800 x 480 at either cell
     // size: 1/2 + 1/16 + 1/32 = 0.594; 9/16 there would be 6 % too narrow)
     localparam SQ916 = (GW * 9 == GH * 16);
@@ -188,9 +194,13 @@ module attractor #(
     reg  [5:0]  st = 6'd0;
     reg  [2:0]  fam = 3'd0;                             // (latched per point)
     reg         ksel = 1'b0;                            // IFS: which map
+    // flames (families 5, 6): IFS maps with a swirl, on the IFS states. A swirled point goes through them three times (pas):
+    // 0 the map; 1 its r^2, as x (x hi) - y (~y hi), the phase; 2 the rotation by it: x s - y c, x c + y s
+    wire        flame = family[2] && (family[1] ^ family[0]);
+    wire        mand  = family[2] && !flame;            // (4 or 7)
+    reg         fl = 1'b0, fsw = 1'b0;                  // (latched per point) a flame; this point swirls
+    reg  [1:0]  pas = 2'd0;
     reg  [7:0]  kr = 8'd0, ki = 8'd0;                   // IFS: its coefficients
-    reg  [15:0] q1 = 16'd0, q2 = 16'd0, q3 = 16'd0, q4 = 16'd0;   // (products are
-    // registered before they are added: a multiply and an add in one clock fail timing)
     function [7:0] k75; input [7:0] v;                  // 0.75 v (signed)
         k75 = {v[7], v[7:1]} + {v[7], v[7], v[7:2]};
     endfunction
@@ -204,15 +214,28 @@ module attractor #(
     always @(posedge clk) use_fb_q <= use_fb;       // one of the 2x2 build's worst paths
     wire signed [23:0] prod = $signed(mp) * $signed(mv);
     wire [15:0] p7 = prod[22:7];                        // product / 128 (Q2.14)
+    reg  [23:0] pr = 24'd0;                             // the product, registered: what is added comes from here
+    always @(posedge clk) pr <= prod;                   // (a multiply and an add in one clock fail timing)
+    wire [15:0] pr7 = pr[22:7];
     reg  [15:0] ph_r = 16'd0;                           // the table input: a phase from the last product (states
                                                         // 2..5), or the IFS point's x (22) then y (21)
     // one sine table for everything (a copy costs ~100 LUT);
     // cq adds the quarter turn (cos) in states 3 and 5
     reg         cq = 1'b0;
-    always @(posedge clk) cq <= (st == 6'd2) || (st == 6'd4) || (st == 6'd13) || (st == 6'd15) || (st == 6'd30);
+    always @(posedge clk) cq <= (st == 6'd2) || (st == 6'd4) || (st == 6'd13) || (st == 6'd15) || (st == 6'd30) || (st == 6'd20 && pas[0]);
     wire [15:0] tq = tsin({ph_r[15:14] + {1'b0, cq}, ph_r[13:0]});
-    reg  [15:0] s1 = 16'd0, c1 = 16'd0, s2 = 16'd0, c2 = 16'd0;
-    reg  [15:0] lim = 16'd0, cnt = 16'd0;
+    reg  [15:0] tqd = 16'd0;                            // tq a clock ago
+    always @(posedge clk) tqd <= tq;
+    // sines and products kept for the multiplier (LUT RAM), first in first out: Clifford c1 (3), c2 (5); mandala
+    // s1 (13), c1 (14), then its four products q3, q4, q1, q2 (31, 32, 33, 37: a clock late, from pr)
+    reg  [15:0] fifo [0:7] /* synthesis syn_ramstyle = "distributed_ram" */;
+    reg  [2:0]  f_wa = 3'd0, f_ra = 3'd0;
+    wire        f_wp = (st == 6'd31) || (st == 6'd32) || (st == 6'd33) || (st == 6'd37);
+    wire        f_we = (st == 6'd3) || (st == 6'd5) || (st == 6'd13) || (st == 6'd14) || f_wp;
+    wire [15:0] f_q  = fifo[f_ra];
+    always @(posedge clk) if (f_we) fifo[f_wa] <= f_wp ? pr7 : tq;
+    reg  [7:0]  lim_h = 8'd0;
+    reg  [15:0] cnt = 16'd0;
     // pacing: points are drawn evenly over the frame, in step with the compositor (by row r,
     // (r + 1) / GH of them). Unpaced, the budget would be spent in the first third of the frame, so only
     // the rows the compositor passed meanwhile would lose the points skipped near it: a step in brightness.
@@ -227,18 +250,24 @@ module attractor #(
     // cnt < lim, registered (timing: lim -> the point's start -> the multiplier's operand mux); a
     // deposit being counted this clock is taken into account, so it is exact from one clock on
     reg         lim_ok = 1'b0;
-    always @(posedge clk) lim_ok <= (st == 6'd8 && m_req && m_ready) ? (cnt + 16'd1 < lim) : (cnt < lim);
+    // (lim = 256 lim_h)
+    wire [7:0]  cnt_h1 = cnt[15:8] + 8'd1;
+    always @(posedge clk) lim_ok <= (st == 6'd8 && m_req && m_ready && cnt[7:0] == 8'hFF) ? (cnt_h1 < lim_h) : (cnt[15:8] < lim_h);
     reg  [8:0]  pcol = 9'd0, prow = 9'd0;
     // portrait: the last 1024 samples (one BSRAM), read twice per point
     reg  [15:0] ring [0:1023];
     reg  [9:0]  wp = 10'd0, ra = 10'd0;
     reg  [15:0] rq = 16'd0;
     // low-pass: two one-pole stages, Q16.4 state (21 bits: the step s - f spans twice the range)
+    // (one stage's arithmetic for both: at the strobe the second -- from the first's old state -- then the first;
+    //  the states change places each time)
     reg  signed [20:0] lp1 = 21'sd0, lp2 = 21'sd0;
+    reg         s_v2 = 1'b0;
+    reg  [1:0]  pf_r = 2'd0;                             // (pfilt, held over the two clocks)
+    always @(posedge clk) if (!s_v) pf_r <= pfilt;
     wire signed [20:0] lpx = {s_q[15], s_q, 4'd0};
-    wire signed [20:0] le1 = lpx - lp1, le2 = lp1 - lp2;
-    wire signed [20:0] ls1 = (pfilt == 2'd1) ? (le1 >>> 3) : (pfilt == 2'd2) ? (le1 >>> 4) : (le1 >>> 5);
-    wire signed [20:0] ls2 = (pfilt == 2'd1) ? (le2 >>> 3) : (pfilt == 2'd2) ? (le2 >>> 4) : (le2 >>> 5);
+    wire signed [20:0] le = (s_v ? lp1 : lpx) - lp2;
+    wire signed [20:0] ls = (pf_r == 2'd1) ? (le >>> 3) : (pf_r == 2'd2) ? (le >>> 4) : (le >>> 5);
     wire [15:0] w_q = (pfilt == 2'd0) ? s_q : lp2[19:4];   // what goes into the ring
     // auto delay: h = mean gap between sign changes (Q9.5, glides 1/32 per crossing)
     reg         w_sg = 1'b0;
@@ -253,9 +282,10 @@ module attractor #(
     wire [14:0] w_abs = w_q[15] ? (~w_q[14:0] + 16'd1) : w_q[14:0];
     reg  [6:0]  agm = 7'd8;                              // multiplier: 8 x 2^k (x1 .. x8)
     always @(posedge clk) begin
+        s_v2 <= s_v;
+        if (s_v || s_v2) begin lp1 <= lp2 + ls; lp2 <= lp1; end
         if (s_v) begin
             ring[wp] <= w_q; wp <= wp + 1'b1;
-            lp1 <= lp1 + ls1; lp2 <= lp2 + ls2;
             w_sg <= w_q[15];
             if (w_q[15] != w_sg) begin
                 zh <= zh + zst[13:0];
@@ -271,19 +301,18 @@ module attractor #(
     // gain: s x |b| / 16 = s x (|b| / 2) / 8, the product registered first (timing); a point beyond the
     // Q2.14 range (off screen) is skipped, not clipped (clipping lined the screen's edges); tiny: within
     // 256 of the centre (1/64 of the half screen)
-    reg  [23:0] pr = 24'd0;
     wire [15:0] gv = pr[18:3];
     wire        ovf = (pr[23:18] != 6'd0) && (pr[23:18] != 6'h3F);
     wire        tiny = (pr[23:11] == 13'd0) || (pr[23:11] == 13'h1FFF);
     reg         tiny_x = 1'b0, ovf_x = 1'b0;
-    // plot: cell = centre + v x S / 16384 (unsigned maths on |v|, then the sign)
-    wire [15:0] ax = x[15] ? -x : x, ay = y[15] ? -y : y;
-    reg  [25:0] px = 26'd0, py = 26'd0;                 // (registered: timing)
-    reg         sx = 1'b0, sy = 1'b0;
+    // plot: cell = centre + v x S / 16384, rounded towards the centre (a negative product with a remainder: + 1)
+    reg  signed [25:0] px = 26'sd0, py = 26'sd0;        // (registered: timing)
     // (family 3 is sine-folded into [-1, 1]: drawn at twice the scale, so it fills the screen like the others)
-    wire [8:0]  dx = (fam == 3'd3) ? px[21:13] : px[22:14], dy = (fam == 3'd3) ? py[21:13] : py[22:14];
-    wire [9:0]  col = sx ? GW / 2 - dx : GW / 2 + dx;
-    wire [9:0]  rowc = sy ? GH / 2 - dy : GH / 2 + dy;
+    wire        dbl = (fam == 3'd3);
+    wire [9:0]  dx = dbl ? px[22:13] : px[23:14], dy = dbl ? py[22:13] : py[23:14];
+    wire        rx = px[25] && (px[12:0] != 13'd0 || (px[13] && !dbl)), ry = py[25] && (py[12:0] != 13'd0 || (py[13] && !dbl));
+    wire [9:0]  col  = GW / 2 + dx + {9'd0, rx};
+    wire [9:0]  rowc = GH / 2 + dy + {9'd0, ry};
     // mandala (family 4): the curve's parameter, the two phases, the frequencies k = 1 + n m (at the frame)
     reg  [15:0] mt = 16'd0, mph1 = 16'd0, mph2 = 16'd0;
     reg  [7:0]  mk1 = 8'd1, mk2 = 8'd1;
@@ -313,7 +342,7 @@ module attractor #(
     reg  [21:0] mreq = 22'd0;
     wire [7:0]  mwalk = {3'd0, density[6:3], 1'b0} + 8'd2;            // drift's walk: 2 .. 32
     wire [7:0]  mneed = (mreq[21:12] > 10'd64) ? 8'd64 : mreq[19:12];
-    wire [7:0]  dens = family[2] ? ((mneed > mwalk) ? mneed : mwalk) : density;
+    wire [7:0]  dens = mand ? ((mneed > mwalk) ? mneed : mwalk) : density;
     always @(posedge clk) begin
         mk1a <= mk1[7] ? 6'd0 - mk1[5:0] : mk1[5:0]; mk2a <= mk2[7] ? 6'd0 - mk2[5:0] : mk2[5:0];
         mba  <= mb_abs; mda <= md_abs;
@@ -321,9 +350,6 @@ module attractor #(
         mpl  <= 15'd128 + {1'b0, mp1} + {1'b0, mp2};
         mreq <= mf * mpl;
     end
-    // the mandala's sum of the three terms (each Q1.14 at most), 18 bits
-    wire [17:0] mxs = {{2{c1[15]}}, c1} + {{2{q4[15]}}, q4} + {{2{q2[15]}}, q2};
-    wire [17:0] mys = {{2{s1[15]}}, s1} + {{2{q3[15]}}, q3} + {{2{q1[15]}}, q1};
     // the table gives sin / cos at the centre of a 1/256-turn step, so a fast term (k up to 41) would hold
     // still across each step and the curve become short chords off its axis. Each term (X, Y) is therefore
     // turned on by what is left of its phase, d = phase - step centre (-128 .. 127 of 65536 turn):
@@ -336,27 +362,48 @@ module attractor #(
         end
     endfunction
     reg  [7:0]  mdl1 = 8'd0, mdl2 = 8'd0;               // th1's, th2's low byte (t's is mt's)
-    reg  [11:0] mex = 12'd0, mey = 12'd0;               // the turns' sums: sum d' Y, sum d' X
-    reg  [11:0] mcr = 12'd0;                            // d' x a term (|d pi / 4| <= 100: 9 bits), registered: summed
-    always @(posedge clk) mcr <= {{3{prod[23]}}, prod[21:13]};   //  a state later (HDMI timing)
-    wire [17:0] mxc = mxs - {{6{mex[11]}}, mex};
-    wire [17:0] myc = mys + {{6{mey[11]}}, mey};
+    // The sums of the three terms and of their turns, X: c1 + q4 + q2 - sum d' Y, Y: s1 + q3 + q1 + sum d' X, one adder
+    // for both: each term is added as it passes through the multiplier (mv, states 37 .. 42: s1, c1, q3, q4, q1, q2), its
+    // turn's product (|d pi / 4| <= 100: 9 bits) a state later (38 .. 42, 34), when the other sum's next term is there;
+    // the two sums change places every clock (ms: X in state 34, Y in 35).
+    reg  [17:0] ms = 18'd0, ms_o = 18'd0;
+    wire        ms_x = !st[0];                          // states 38, 40, 42: X (its turns are subtracted); 37, 39, 41, 34: Y
+    wire        ms_n = ms_x && (st != 6'd34);
+    wire [16:0] mcr  = (st == 6'd37) ? 17'd0 : {{8{pr[23]}}, pr[21:13]} ^ {17{ms_n}};
+    always @(posedge clk) begin
+        ms   <= (st == 6'd33) ? 18'd0 : ms_o + {{2{mv[15]}}, mv} + {mcr[16], mcr} + {17'd0, ms_n};
+        ms_o <= (st == 6'd33) ? 18'd0 : ms;
+    end
+    // the new points' sums, one adder (sa = A + B): de Jong (3 .. 6), Clifford (3, 5, 11, 12), IFS (18 .. 22), the mandala's
+    // phases (14, 29). A: the first term (state sums start: jitter, the IFS offset, a phase) or acc; B: the sine or the
+    // product, both registered
+    reg  [15:0] acc = 16'd0;
+    wire        a_new = (st == 6'd3) || (st == 6'd5) || (st == 6'd18) || (st == 6'd20) || (st == 6'd14) || (st == 6'd29);
+    wire        a_sub = (st == 6'd4) || (st == 6'd6) || (st == 6'd19);
+    wire        a_sin = (st[5:3] == 3'd0);              // (states 3 .. 6)
+    wire [15:0] a_k   = fam[2] ? ((st == 6'd14) ? mph1 : mph2) :
+                        a_sin ? jit ^ {16{st[2]}} :     // jit; ~jit + 1 = -jit
+                        (st == 6'd18 && pas == 2'd0) ? (fl ? {ksel, 1'b1, 14'd0} : {ksel, ksel, 2'b01 | {!ksel, 1'b0}, 12'd0}) : 16'd0;   // -/+ 3/4
+    wire [15:0] a_b   = a_sin ? (fam[0] ? {tqd[15], tqd[15:1]} : tqd) : fam[2] ? pr[15:0] : pr7;
+    wire [15:0] sa    = (a_new ? a_k : acc) + (a_b ^ {16{a_sub}}) + {15'd0, a_sub | (st == 6'd5)};
     // the multiplier's operands: which source each state loads, decoded once (shared by every bit)
     // instead of in each bit's mux (~490 LUT, 20 a bit). Decoded a clock ahead, from the next state
     // (st_n, the same transitions as the state machine below; checked in simulation), into registers: the state
     // register and the point-start gate would otherwise reach the multiplier's inputs through the decode and the
     // mux (HDMI's worst paths). State 0 loads every clock (nothing reads the product before the next state), from `family` as it is.
-    wire        start = intensity != 8'd0 && use_fb_q && lim_ok && pace_ok && !tick_g;
+    reg         int_on = 1'b0;
+    always @(posedge clk) int_on <= intensity != 8'd0;
+    wire        start = int_on && use_fb_q && lim_ok && pace_ok && !tick_g;
     reg  [5:0]  st_n;
     always @* begin
         st_n = st;
         case (st)
-            6'd0:  if (start) st_n = portrait ? 6'd23 : family[2] ? 6'd13 : family[1] ? 6'd16 : 6'd1;
+            6'd0:  if (start) st_n = portrait ? 6'd23 : mand ? 6'd13 : (family[1] || flame) ? 6'd16 : 6'd1;
             6'd1:  st_n = 6'd2;   6'd2:  st_n = 6'd3;   6'd3:  st_n = 6'd4;   6'd4:  st_n = 6'd5;
             6'd5:  st_n = fam[0] ? 6'd10 : 6'd6;
             6'd6:  st_n = 6'd7;   6'd10: st_n = 6'd11;  6'd11: st_n = 6'd12;  6'd12: st_n = 6'd7;
             6'd16: st_n = 6'd17;  6'd17: st_n = 6'd18;  6'd18: st_n = 6'd19;  6'd19: st_n = 6'd20;
-            6'd20: st_n = 6'd22;  6'd22: st_n = 6'd21;  6'd21: st_n = 6'd7;
+            6'd20: st_n = 6'd22;  6'd22: st_n = pas[0] ? 6'd16 : 6'd21;  6'd21: st_n = (fsw && !pas[1]) ? 6'd16 : 6'd7;
             6'd13: st_n = 6'd14;  6'd14: st_n = 6'd15;  6'd15: st_n = 6'd29;  6'd29: st_n = 6'd30;
             6'd30: st_n = 6'd31;  6'd31: st_n = 6'd32;  6'd32: st_n = 6'd33;  6'd33: st_n = 6'd37;
             6'd37: st_n = 6'd38;  6'd38: st_n = 6'd39;  6'd39: st_n = 6'd40;  6'd40: st_n = 6'd41;
@@ -380,24 +427,25 @@ module attractor #(
             6'd2:  opsel = {4'd0, f0 ? 4'd1 : 4'd2};                        // x; b / c
             6'd3:  opsel = {4'd1, f0 ? 4'd1 : 4'd3};                        // y; b / d
             6'd5:  opsel = {4'd3, 4'd2};                                     // c1; c
-            6'd10: opsel = {4'd4, 4'd3};                                     // c2; d
+            6'd10: opsel = {4'd3, 4'd3};                                     // c2; d
             6'd13: opsel = {4'hF, 4'd5};                                     // k2
             6'd16: opsel = {4'd0, 4'd6};                                     // x; kr
             6'd17: opsel = {4'd1, 4'd7};                                     // y; ki
             6'd18: opsel = {4'd0, 4'd7};                                     // x; ki
             6'd19: opsel = {4'd1, 4'd6};                                     // y; kr
-            6'd29: opsel = {4'd6, 4'd1};                                     // s2; b
-            6'd30: opsel = {4'd4, 4'hF};                                     // c2
-            6'd31: opsel = {4'd6, 4'd3};                                     // s2; d
-            6'd32: opsel = {4'd4, 4'hF};                                     // c2
-            6'd33: opsel = {4'd5, 4'd8};                                     // s1; d' t
+            6'd29: opsel = {4'd4, 4'd1};                                     // sin th1; b
+            6'd30: opsel = {4'd4, 4'hF};                                     // cos th1
+            6'd31: opsel = {4'd4, 4'd3};                                     // sin th2; d
+            6'd32: opsel = {4'd4, 4'hF};                                     // cos th2
+            6'd33: opsel = {4'd3, 4'd8};                                     // s1; d' t
             6'd37: opsel = {4'd3, 4'hF};                                     // c1
-            6'd38: opsel = {4'd9, 4'd9};                                     // q3; d' th1
-            6'd39: opsel = {4'd10, 4'hF};                                    // q4
-            6'd40: opsel = {4'd7, 4'd10};                                    // q1; d' th2
-            6'd41: opsel = {4'd8, 4'hF};                                     // q2
-            6'd34: opsel = {4'd11, 4'd11};                                   // the sums x g
-            6'd35: opsel = {4'd12, 4'd12};
+            6'd38: opsel = {4'd3, 4'd9};                                     // q3; d' th1
+            6'd39: opsel = {4'd3, 4'hF};                                     // q4
+            6'd40: opsel = {4'd3, 4'd10};                                    // q1; d' th2
+            6'd41: opsel = {4'd3, 4'hF};                                     // q2
+            6'd42: opsel = {4'd6, 4'hF};                                     // 0 (the last turn is added alone)
+            6'd34: opsel = {4'd5, 4'd11};                                    // the sums x g
+            6'd35: opsel = {4'd5, 4'd12};
             6'd24: opsel = {4'd13, 4'hF};                                    // s[t]
             6'd25: opsel = {4'hF, 4'd13};                                    // the gain
             6'd26: opsel = {4'd13, 4'hF};                                    // s[t - d]
@@ -406,19 +454,19 @@ module attractor #(
     endfunction
     // (fam as it will be in the next state: latched at the start)
     wire        fam0_n = (st == 6'd0 && start) ? (!portrait && family[0]) : fam[0];
-    reg  [3:0]  mvs = 4'hF, mps = 4'hF;
+    reg  [3:0]  mvs /* synthesis syn_romstyle = "logic" */ = 4'hF, mps /* synthesis syn_romstyle = "logic" */ = 4'hF;   // (not a block RAM ROM)
     // (states 28, 7, 9 and the deposit read no product: they load state 0's operands, so the deposit's handshake and
     //  the point's on-screen test stay out of the decode)
     reg  [5:0]  st_d;                                   // st_n for the decode: written out again without the
     always @* begin                                     //  deposit's handshake (synthesis kept it in the path)
         st_d = 6'd0;
         case (st)
-            6'd0:  if (start) st_d = portrait ? 6'd23 : family[2] ? 6'd13 : family[1] ? 6'd16 : 6'd1;
+            6'd0:  if (start) st_d = portrait ? 6'd23 : mand ? 6'd13 : (family[1] || flame) ? 6'd16 : 6'd1;
             6'd1:  st_d = 6'd2;   6'd2:  st_d = 6'd3;   6'd3:  st_d = 6'd4;   6'd4:  st_d = 6'd5;
             6'd5:  st_d = fam[0] ? 6'd10 : 6'd6;
             6'd6:  st_d = 6'd7;   6'd10: st_d = 6'd11;  6'd11: st_d = 6'd12;  6'd12: st_d = 6'd7;
             6'd16: st_d = 6'd17;  6'd17: st_d = 6'd18;  6'd18: st_d = 6'd19;  6'd19: st_d = 6'd20;
-            6'd20: st_d = 6'd22;  6'd22: st_d = 6'd21;  6'd21: st_d = 6'd7;
+            6'd20: st_d = 6'd22;  6'd22: st_d = pas[0] ? 6'd16 : 6'd21;  6'd21: st_d = (fsw && !pas[1]) ? 6'd16 : 6'd7;
             6'd13: st_d = 6'd14;  6'd14: st_d = 6'd15;  6'd15: st_d = 6'd29;  6'd29: st_d = 6'd30;
             6'd30: st_d = 6'd31;  6'd31: st_d = 6'd32;  6'd32: st_d = 6'd33;  6'd33: st_d = 6'd37;
             6'd37: st_d = 6'd38;  6'd38: st_d = 6'd39;  6'd39: st_d = 6'd40;  6'd40: st_d = 6'd41;
@@ -441,22 +489,30 @@ module attractor #(
     wire [7:0]  mds = mdsc(mps[1] ? mdl2 : mps[0] ? mdl1 : mt[7:0]);   // (8: t, 9: th1, 10: th2)
     always @(posedge clk) begin
         case (mvs)
-            4'd0: mv <= x;  4'd1: mv <= y;  4'd2: mv <= mt; 4'd3: mv <= c1; 4'd4: mv <= c2; 4'd5: mv <= s1; 4'd6: mv <= s2;
-            4'd7: mv <= q1; 4'd8: mv <= q2; 4'd9: mv <= q3; 4'd10: mv <= q4; 4'd11: mv <= mxc[16:1]; 4'd12: mv <= myc[16:1];
-            4'd13: mv <= rq; 4'd14: mv <= family[2] ? mt : y;
+            4'd0: mv <= x;  4'd1: mv <= y;  4'd2: mv <= mt; 4'd3: mv <= f_q; 4'd4: mv <= tqd; 4'd5: mv <= ms[16:1]; 4'd6: mv <= 16'd0;
+            4'd13: mv <= rq; 4'd14: mv <= mand ? mt : y;
             default: ;
         endcase
         case (mps)
             4'd0: mp <= pa; 4'd1: mp <= pb; 4'd2: mp <= pc; 4'd3: mp <= pd; 4'd4: mp <= mk1; 4'd5: mp <= mk2;
             4'd6: mp <= kr; 4'd7: mp <= ki; 4'd8, 4'd9, 4'd10: mp <= mds; 4'd11: mp <= {1'b0, mfx}; 4'd12: mp <= {1'b0, mf};
-            4'd13: mp <= pauto ? {1'b0, agm} : {1'b0, pb_abs[7:1]}; 4'd14: mp <= family[2] ? mk1 : pa;
+            4'd13: mp <= pauto ? {1'b0, agm} : {1'b0, pb_abs[7:1]}; 4'd14: mp <= mand ? mk1 : pa;
             default: ;
         endcase
     end
+    // (the phases step 1 and 2 clocks after the rest: they are added that much after the angle's product)
+    reg  [1:0]  tick_d = 2'd0;
     always @(posedge clk) begin
+        tick_d <= {tick_d[0], tick_q};
+        if (tick_d[0]) mph1 <= mph1 + 16'd53;
+        if (tick_d[1]) mph2 <= mph2 - 16'd31;
+    end
+    always @(posedge clk) begin
+        if (st == 6'd0) begin f_wa <= 3'd0; f_ra <= 3'd0; end
+        else begin f_wa <= f_wa + {2'd0, f_we}; f_ra <= f_ra + {2'd0, mvs == 4'd3}; end
         if (tick_q) begin
-            lim <= {dens, 8'd0}; points <= cnt; cnt <= 16'd0; dstep <= dens * AK;
-            mt <= 16'd0; mph1 <= mph1 + 16'd53; mph2 <= mph2 - 16'd31;
+            lim_h <= dens; points <= cnt; cnt <= 16'd0; dstep <= dens * AK;
+            mt <= 16'd0;
             mf <= mf_t;
             mfx <= {1'b0, mf_t[6:1]} + {4'd0, mf_t[6:4]} + (SQ916 ? 7'd0 : {5'd0, mf_t[6:5]});   // (5:3 LCD: + 1/32)
             mk1 <= pa[7] ? 8'd1 - {1'b0, mnm1} : 8'd1 + {1'b0, mnm1};
@@ -466,15 +522,16 @@ module attractor #(
         case (st)
             6'd0: begin                                 // a y (de Jong, Clifford); IFS: re x
                 if (start) begin
-                    fam <= portrait ? 3'd0 : family;
+                    fam <= portrait ? 3'd0 : flame ? 3'd2 : family;
+                    fl <= flame; fsw <= flame && (family[0] || !lfsr[0]); pas <= 2'd0;
                     if (portrait) begin
                         ra <= wp - 10'd1 - (pwin ? {3'b000, lfsr[6:0]} : {1'b0, lfsr[8:0]});
                         lfsr <= {lfsr[14:0], lfsr[15] ^ lfsr[13] ^ lfsr[12] ^ lfsr[10]};
                         st <= 6'd23;
-                    end else if (family[2]) begin               // mandala: sin / cos t; k1 t
+                    end else if (mand) begin                    // mandala: sin / cos t; k1 t
                         ph_r <= mt;
                         st <= 6'd13;
-                    end else if (family[1]) begin
+                    end else if (family[1] || flame) begin
                         ksel <= lfsr[0];
                         kr <= k75(lfsr[0] ? pc : pa); ki <= k75(lfsr[0] ? pd : pb);
                         st <= 6'd16;
@@ -484,56 +541,69 @@ module attractor #(
                 end
             end
             6'd1: begin ph_r <= fam[0] ? prod[20:5] : prod[21:6]; st <= 6'd2; end
-            6'd2: begin s1 <= tq; ph_r <= fam[0] ? prod[20:5] : prod[21:6]; st <= 6'd3; end
-            6'd3: begin c1 <= tq; ph_r <= fam[0] ? prod[20:5] : prod[21:6]; st <= 6'd4; end
-            6'd4: begin s2 <= tq; ph_r <= fam[0] ? prod[20:5] : prod[21:6]; st <= 6'd5; end
-            6'd5: begin
-                c2 <= tq;
+            6'd2: begin ph_r <= fam[0] ? prod[20:5] : prod[21:6]; st <= 6'd3; end
+            6'd3: begin
+                acc <= sa;
+                ph_r <= fam[0] ? prod[20:5] : prod[21:6]; st <= 6'd4;
+            end
+            6'd4: begin                                  // the new point's x (de Jong): s1 - c1 + jit
+                if (!fam[0]) x <= sa;
+                ph_r <= fam[0] ? prod[20:5] : prod[21:6]; st <= 6'd5;
+            end
+            6'd5: begin                                  // (Clifford: y so far, s2 / 2 - jit)
+                if (fam[0]) y <= sa; else acc <= sa;
                 st <= fam[0] ? 6'd10 : 6'd6;
             end
-            6'd6: begin                                  // the new point (de Jong)
-                x <= s1 - c1 + jit; y <= s2 - c2 - jit;
+            6'd6: begin                                  // its y: s2 - c2 - jit
+                y <= sa;
                 lfsr <= {lfsr[14:0], lfsr[15] ^ lfsr[13] ^ lfsr[12] ^ lfsr[10]};
                 st <= 6'd7;
             end
-            6'd10: begin q1 <= p7; st <= 6'd11; end      // d cos(b y)
-            6'd11: begin q2 <= p7; st <= 6'd12; end
-            6'd12: begin                                 // the new point (Clifford)
-                x <= {s1[15], s1[15:1]} + q1 + jit; y <= {s2[15], s2[15:1]} + q2 - jit;
+            6'd10: st <= 6'd11;
+            6'd11: begin x <= sa; acc <= y; st <= 6'd12; end      // the new point (Clifford): s1 / 2 + jit + c cos(a x)
+            6'd12: begin                                 // s2 / 2 - jit + d cos(b y)
+                y <= sa;
                 lfsr <= {lfsr[14:0], lfsr[15] ^ lfsr[13] ^ lfsr[12] ^ lfsr[10]};
                 st <= 6'd7;
             end
-            6'd16: begin st <= 6'd17; end                  // IFS: re x
-            6'd17: begin q1 <= p7; st <= 6'd18; end        // im y
-            6'd18: begin q2 <= p7; st <= 6'd19; end        // im x
-            6'd19: begin q3 <= p7; st <= 6'd20; end        // re y
-            6'd20: begin q4 <= p7; ph_r <= q1 - q2 + (ksel ? 16'hD000 : 16'h3000); st <= 6'd22; end   // x: -/+ 3/4
+            6'd16: st <= 6'd17;                          // IFS: re x
+            6'd17: st <= 6'd18;                          // im y
+            6'd18: begin acc <= sa; st <= 6'd19; end     // im x; -/+ 3/4 + re x
+            6'd19: begin ph_r <= pas[0] ? {sa[14:0], 1'b0} : sa; st <= 6'd20; end    // re y; - im y: x (or the swirl's phase)
+            6'd20: begin                                 // im x
+                acc <= sa; st <= 6'd22;
+                if (pas[0]) kr <= tq[14:7];              // (the swirl's sine; then its cosine)
+            end
             6'd22: begin
-                x <= fam[0] ? tq : ph_r;                 // the new point's x (family 3: sine-folded)
-                ph_r <= q3 + q4;                         // then its y
+                if (pas[0]) begin ki <= tq[14:7]; pas <= 2'd2; end
+                else x <= fam[0] ? tq : ph_r;            // the new point's x (family 3: sine-folded)
+                ph_r <= sa;                              // then its y: im x + re y
                 lfsr <= {lfsr[14:0], lfsr[15] ^ lfsr[13] ^ lfsr[12] ^ lfsr[10]};
-                st <= 6'd21;
+                st <= pas[0] ? 6'd16 : 6'd21;
             end
             6'd21: begin                                 // the new point (IFS; family 3: sine fold)
                 y <= fam[0] ? tq : ph_r;
                 st <= 6'd7;
+                if (fsw && !pas[1]) begin                // (a swirl: round again)
+                    kr <= x[15:8]; ki <= ~ph_r[15:8]; pas <= 2'd1; st <= 6'd16;
+                end
             end
             // mandala: z = (e^{it} + r1 e^{i th1} + r2 e^{i th2}) / 2, th = k t + p (cq: cos in 14, 29, 31)
-            6'd13: begin s1 <= tq; q1 <= prod[15:0] + mph1; st <= 6'd14; end          // sin t; th1
-            6'd14: begin c1 <= tq; q2 <= prod[15:0] + mph2; ph_r <= q1; mdl1 <= q1[7:0]; st <= 6'd15; end   // cos t; th2
-            6'd15: begin s2 <= tq; mdl2 <= q2[7:0]; st <= 6'd29; end                             // sin th1
-            6'd29: begin c2 <= tq; ph_r <= q2; st <= 6'd30; end              // cos th1
-            6'd30: begin q3 <= p7; s2 <= tq; st <= 6'd31; end                          // r1 sin th1; sin th2
-            6'd31: begin q4 <= p7; c2 <= tq; st <= 6'd32; end                // r1 cos th1; cos th2
-            6'd32: begin q1 <= p7; st <= 6'd33; end                                    // r2 sin th2
-            6'd33: begin q2 <= p7; st <= 6'd37; end              // r2 cos th2
-            6'd37: begin st <= 6'd38; end                                  // the turns: t
-            6'd38: begin mex <= mcr; st <= 6'd39; end
-            6'd39: begin mey <= mcr; st <= 6'd40; end                            // th1
-            6'd40: begin mex <= mex + mcr; st <= 6'd41; end
-            6'd41: begin mey <= mey + mcr; st <= 6'd42; end                            // th2
-            6'd42: begin mex <= mex + mcr; st <= 6'd34; end
-            6'd34: begin mey <= mey + mcr; st <= 6'd35; end                   // x: the sum x g
+            6'd13: st <= 6'd14;                          // sin t; k1 t
+            6'd14: begin ph_r <= sa; mdl1 <= sa[7:0]; st <= 6'd15; end    // cos t; th1; k2 t (held to 29)
+            6'd15: st <= 6'd29;                          // sin th1
+            6'd29: begin ph_r <= sa; mdl2 <= sa[7:0]; st <= 6'd30; end    // cos th1; th2
+            6'd30: st <= 6'd31;                          // r1 sin th1; sin th2
+            6'd31: st <= 6'd32;                          // r1 cos th1; cos th2
+            6'd32: st <= 6'd33;                          // r2 sin th2
+            6'd33: st <= 6'd37;                          // r2 cos th2
+            6'd37: st <= 6'd38;                          // the turns: t
+            6'd38: st <= 6'd39;
+            6'd39: st <= 6'd40;                          // th1
+            6'd40: st <= 6'd41;
+            6'd41: st <= 6'd42;                          // th2
+            6'd42: st <= 6'd34;
+            6'd34: st <= 6'd35;                          // x: the sum x g
             6'd35: begin x <= {p7[13:0], 2'b00}; st <= 6'd36; end
             6'd36: begin                                 // the new dot (mandala); the next t
                 y <= {p7[13:0], 2'b00};
@@ -543,14 +613,14 @@ module attractor #(
             6'd23: begin ra <= ra - dly; st <= 6'd24; end                     // portrait (s[t] being read)
             6'd24: begin st <= 6'd25; end                           // s[t], straight into mv (s[t - d] being read)
             6'd25: begin st <= 6'd26; end
-            6'd26: begin pr <= prod; st <= 6'd27; end               // x's product; s[t - d]
-            6'd27: begin x <= gv; tiny_x <= tiny; ovf_x <= ovf; pr <= prod; st <= 6'd28; end
+            6'd26: begin st <= 6'd27; end                           // x's product; s[t - d]
+            6'd27: begin x <= gv; tiny_x <= tiny; ovf_x <= ovf; st <= 6'd28; end
             6'd28: begin                                                      // the new point
                 y <= gv;
                 st <= ((tiny_x && tiny) || ovf_x || ovf) ? 6'd0 : 6'd7;       // (silence, off screen: nothing)
             end
             6'd7: begin                                  // its distance from the centre
-                px <= ax * SX; py <= ay * SY; sx <= x[15]; sy <= y[15];
+                px <= $signed(x) * SXS; py <= $signed(y) * SYS;
                 st <= 6'd9;
             end
             6'd9: begin                                  // its cell

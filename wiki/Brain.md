@@ -224,8 +224,8 @@ Four **walkers** move the entries:
 * **Goals come first.** If the curator or the attractor library has queued target values, idle
   walkers take those first.
 * **Attractor parameters:** when a walker picks one of the attractor's a..d, then 3 times in 4 it
-  takes a whole parameter set from the attractor search's library for the current map family (the mandala reuses
-  the base family's library). It
+  takes a whole parameter set from the attractor search's library for the current family (the mandala reuses
+  a map family's library). It
   walks its own parameter and queues the other three as goals, so the set arrives together.
 * Every period, each walker moves its field by at most `step` toward the target. When it arrives
   (or the entry becomes disabled), the walker goes idle.
@@ -313,7 +313,7 @@ What the effective energy changes (below 128 = calm, with `calm = (128 - e) × 2
 | walker targets for speeds, motion depths, LFO/Lorenz/oscillator rates, zoom/rotation/drift, glitch amounts, turbulence scale | full range | pulled toward 0 (or the range's low end) by (256 - calm)/256 |
 | feedback filter target | as drawn | a sharpen target becomes blur with probability calm/256 |
 | turbulence amplitude target | as drawn | at least a quarter of its range with probability calm/256 |
-| geometry program amount | ~81 % at e = 128, rising to 100 % at e = 255 | ~62 % at e = 0, rising to ~81 % (floor, glass, kaleido, radial, prism and vglass always stay at 100 %) |
+| geometry program amount | ~81 % at e = 128, rising to 100 % at e = 255 | ~62 % at e = 0, rising to ~81 % (floor, parallax, glass, kaleido, radial, prism and vglass always stay at 100 %) |
 | calm-only geometry programs (drops) | never | allowed while e < 128 (kept until 144) |
 
 ## Glitch seasons
@@ -468,12 +468,14 @@ torus**, 2 generations per frame:
 ### Attractor search (`attr_search.c`)
 
 The same fixed-point maps as the FPGA's attractor generator are iterated in the background, 256
-steps per frame. The four map families are tested in turn:
+steps per frame. Six families are tested in turn:
 
 * de Jong,
 * Clifford,
 * a two-map IFS,
-* the IFS with a sine fold.
+* the IFS with a sine fold,
+* the flame,
+* the flame with one swirl.
 
 Each candidate draws 8192 points after 256 warm-up steps (about 1.1 s). It is plotted on a
 quarter-resolution grid and scored by coverage:
@@ -512,7 +514,7 @@ sources into `gp_tables.h` (HDMI) and `gp_tables_lcd.h` (LCD sizes).
 
 In short, the director draws only programs that can pair with the other side's program, leaves out music-only
 programs in silence and calm-only programs in intense chapters, glides each side's amount out before a change and
-in after it, redraws now and then on a phrase start, walks each program's parameters and writes the music
+in after it (about 1.4 s each way, the other side undisturbed), redraws now and then on a phrase start, walks each program's parameters and writes the music
 parameters P8..P13 every frame. The details, the pairing rules and the parameter table are on
 [Geometry-Engine](Geometry-Engine.md#parameters-music-and-the-director).
 

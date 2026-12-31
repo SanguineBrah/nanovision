@@ -100,6 +100,17 @@ morphs continuously between curves, veils, dust and points; drift changes the fa
 **In the loop.** Reduced flash caps the light; calming removes it. Details:
 [Generators](Generators.md#strange-attractor-attractorv).
 
+### Fractal flames
+
+![A fractal flame with one swirl: nested curls of points and their trails](images/shots/flame.jpg)
+
+**Look:** galaxy-like whorls and folded veils of glowing points, or thin nested curls. Two maps are applied at random,
+as in the IFS, and the result is swirled about the centre by an angle that grows with the distance from it.
+
+**Moved by:** the same parameters as the attractor, so the arms wind, fold and unfold continuously.
+
+**In the loop.** They are two of the attractor's families. Details: [Generators](Generators.md#families).
+
 ### Mandala
 
 ![The mandala family](images/shots/mandala.jpg)
@@ -399,7 +410,7 @@ Sizes, fetch modes and the lists each program writes are on
 | water2 | row | water | | all but vlens |
 | wobble | row | water | | all but vlens |
 | floor | row | floor | yes | all but mirror, vlens, vglass |
-| parallax | row | floor | | all but mirror, vlens |
+| parallax | row | floor | yes | all but mirror, vlens |
 | reels | row | floor | | all but vlens |
 | lifts | row | floor | | all but vlens |
 | drum | row | drum | | cols_plain, mirror, wavy, sway |
@@ -597,12 +608,12 @@ pushes it and tension scales it.
 
 ![glass: the picture seen through a horizontal glass rod](images/shots/glass.jpg)
 
-**Look:** a horizontal glass rod. The picture behind it is seen through it, inverted and magnified in the middle,
-squeezed toward the rim. The rim catches the light (a Fresnel-like table rising to about 2x at the edge).
-**How:** the drum's geometry with a glass mapping and light table. Optics demand that the picture behind stays
-put, so while the rod moves, its camera holds. Rows use the plain repeat (`FETCH = 1`), because the mirrored one would
+**Look:** a horizontal glass rod lying on the picture. The picture under it passes straight through the middle, life
+size, and is bent and squeezed toward the rim. The rim catches the light (a Fresnel-like table rising to about 2x at the edge).
+**How:** the drum's geometry with a glass mapping and light table. Optics demand that the picture under it stays
+put, so the rod has no camera: the centre always shows exactly what is under it. Rows use the plain repeat (`FETCH = 1`), because the mirrored one would
 turn the surface backwards.
-**Parameters:** as drum, plus P4 magnification (fixed per appearance, 128 .. 384 / 256).
+**Parameters:** as drum, without the camera.
 **Always at full strength** (calm [energy chapters](Brain.md#energy-chapters) do not turn it down): a partial amount would blend each line with the
 plain picture and fold the picture inside the rod.
 
@@ -660,7 +671,8 @@ look). The screen's centre sits on a mirror corner. Everything is fixed while it
 the chamber is the motion, since turning live would step at cell resolution. Row mode (`FETCH = 7`) gives slanted
 walks their longer window. The vignette is the per-pixel second-order light ramp.
 **Parameters, all fixed per appearance:** P0 angle, P1 zoom (192 .. 384 / 256), P2 shear, P3 / P4 chamber size,
-P5 vignette, P6 / P7 chamber position.
+P5 vignette, P6 / P7 chamber position. The vertical rods carry the vignette on across the glass: the director hands
+them its strength in P22.
 **Always at full strength** (calm [energy chapters](Brain.md#energy-chapters) do not turn it down): a partial amount would stretch the tube to about
 5x its height.
 
@@ -824,14 +836,14 @@ hand-off (director).
 
 ![vglass: a vertical glass rod](images/shots/vglass.jpg)
 
-**Look:** a vertical glass rod: vdrum's rod made of clear glass. The picture behind it is inverted and magnified
-through the middle and squeezed to the rim. The rod is a touch darker through the middle, brightening to a thin
+**Look:** a vertical glass rod: vdrum's rod made of clear glass. The picture under it passes straight
+through the middle, life size, and is bent and squeezed to the rim. The rod is a touch darker through the middle, brightening to a thin
 bright edge.
 **How:** vdrum's breakpoints, knots, size and travel rules, with a glass mapping. The light on each side is two
-pieces fitted to glass's table: `228 + 41 t^2` inside, then a steep rim to about 500. While the rod moves, the
-camera holds, so the inverted picture streams through it at `(1 + m)/m` times the rod's speed. It keeps scratch
+pieces fitted to glass's table: `228 + 41 t^2` inside, then a steep rim to about 500. The rod has
+no camera: the picture under it stays put. It keeps scratch
 values in the table at 192 and above.
-**Parameters:** P16 .. P19 as vdrum, P20 magnification (fixed per appearance, 128 .. 384 / 256), P21 light
+**Parameters:** P16, P17, P19 as vdrum, P21 light
 hand-off (director).
 **Always at full strength** (calm [energy chapters](Brain.md#energy-chapters) do not turn it down): a partial amount would blend each line with the
 plain picture and fold the picture inside the rod.
@@ -892,7 +904,8 @@ while. With vdrum showing, for example, no member of the drum family can pair, a
 ![Output glitch: thin streaks across the finished picture](images/shots/output-glitch.jpg)
 
 **Look:** sharp, pixel-exact tears on the finished picture: rows slipped sideways, rows repeated as streaks, colour
-bit-crush and XOR, horizontal pixel blocks. Bands start at random or where the picture has strong horizontal edges
+bit-crush and XOR, horizontal pixel blocks (up to 32 pixels wide; 16 on the LCD). Bands start at random or
+where the picture has strong horizontal edges
 (on Truchet rows or drum edges they line up into regular lines). Unlike the memory glitch they are not fed back, so
 they appear and vanish cleanly.
 

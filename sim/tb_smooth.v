@@ -1,9 +1,9 @@
 // Unit test for src/smooth.v: random 4x4-pixel cells through all three modes, checked against an
-// independent reference (exact bilinear weights, round to nearest) with the 8-clock latency.
+// independent reference (exact bilinear weights, round to nearest) with the 7-clock latency.
 //   iverilog -g2012 -o tb_smooth.vvp tb_smooth.v ../src/smooth.v && vvp tb_smooth.vvp
 `timescale 1ns/1ps
 module tb_smooth;
-    localparam W = 64, H = 24, HT = 80, VT = 28, GW = W / 4, GH = H / 4, LAT = 8;
+    localparam W = 64, H = 24, HT = 80, VT = 28, GW = W / 4, GH = H / 4, LAT = 7;
     reg clk = 0;
     always #5 clk = ~clk;
 
@@ -13,9 +13,9 @@ module tb_smooth;
     reg  [11:0] x = 0, y = 0;
     wire [7:0]  r, g, b;
     wire        de_o, hs_o, vs_o;
-    wire [11:0] x_o, y_o;
+    wire [11:0] x_o; wire [11:0] y_o = 12'd0;
     smooth dut (.clk(clk), .mode(mode), .r_i(ri), .g_i(gi), .b_i(bi), .de_i(de), .hs_i(hs), .vs_i(vs),
-                .x_i(x), .y_i(y), .r(r), .g(g), .b(b), .de_o(de_o), .hs_o(hs_o), .vs_o(vs_o), .x_o(x_o), .y_o(y_o));
+                .x_i(x), .y_i(y), .r(r), .g(g), .b(b), .de_o(de_o), .hs_o(hs_o), .vs_o(vs_o), .x_o(x_o));
 
     reg [23:0] cl [0:GW*GH-1];
     integer errs = 0, checked = 0, f, k, cx, cy, sx, sy, wx, wy;
@@ -50,11 +50,11 @@ module tb_smooth;
     initial begin
         for (k = 0; k < 512; k = k + 1) dut.pb[k] = 24'd0;   // (any value works: the top row weights it 0)
         for (f = 0; f < 6; f = f + 1) begin
-            mode = f % 3;
             for (k = 0; k < GW * GH; k = k + 1) cl[k] = $random;
             if (f == 5) for (k = 0; k < GW * GH; k = k + 1) cl[k] = (k % 2) ? 24'hFFFFFF : 24'h000000;
             for (y = 0; y < VT; y = y + 1)
                 for (x = 0; x < HT; x = x + 1) begin
+                    if (y == VT - 1 && x == HT - 4) mode = (f + 1) % 3;     // (in blanking: a line has one mode)
                     de = (x < W) && (y < H);
                     hs = (x >= W + 4) && (x < W + 8);
                     vs = (y == H + 2);

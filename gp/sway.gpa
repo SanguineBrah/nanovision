@@ -67,6 +67,7 @@ line:   IN r1, Y
         MUL r2, r2, r7, 16      ; (the sway in the row program's scale: its map applied after it)
         LD r7, 15
         ADD r2, r2, r7          ; (+ the row program's shift)
+        ADDI r2, r2, 128        ; (to the nearest pixel, as cols_plain)
         OUT START, r2
         LD r7, 14
         OUT DU, r7              ; (the row program's scale)

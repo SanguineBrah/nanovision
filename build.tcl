@@ -1,7 +1,7 @@
 # Gowin batch build, run from the project root:
 #   gw_sh build.tcl [options]          (release builds: no options for HDMI, lcd for the LCD build)
 #     place=N  placer mode N (Gowin -place_option; default 1): another placement when timing misses by a hair
-#     route=N  router mode N (Gowin -route_option; default 1)
+#     route=N  router mode N (Gowin -route_option; default 1, for hd720 2: the one that meets its timing)
 #     memtest  include the SDRAM memory test (development only)
 #     nomemglitch  leave out the memory glitch (feedback.v); the output glitch stays
 #     rxprobe  show what arrives on the serial input as a static square in the top-left corner (BL616 bring-up):
@@ -9,6 +9,8 @@
 #     probe=X  cost measurement only: `define PROBE_NO_X (top.v ties feature X off)
 #     synonly  synthesis only (no place and route): resource figures in impl/gwsynthesis
 #     (none)   the HDMI build: 1080p30, HDMI with an AVI InfoFrame, emulated-LVDS outputs at 12 mA
+#     hd720    the 720p HDMI build, for monitors that refuse 1080p30: composed exactly as the HDMI build (1080p30), each
+#              frame scaled to 1280 x 720, stored in the SDRAM and sent twice as 720p60 (src/hd_out.v)
 #     lcd      the LCD build: the Sipeed 5" 800x480 panel on the LCD connector instead of HDMI (video mode 4:
 #              2 x 2-pixel cells, 400 x 240 -- `define CELL2; 800 x 480 in 1080p's 2200-clock line, ~60 Hz;
 #              src/lcd_out.v, constraints/nanovision_lcd.cst; the PCM1808 stays on J5, as in every build)
@@ -27,12 +29,14 @@ set probes {}
 set synonly 0
 set place 1
 set lcd 0
-set route 1
+set hd720 0
+set route {}
 set sd2x 1
 set sd100 1
 foreach a $argv {
     switch -glob -- $a {
         lcd     { set lcd 1; set video_mode 4 }
+        hd720   { set hd720 1 }
         memtest { set memtest 1 }
         sd2x    { set sd2x 1; set sd100 1 }
         sd100   { set sd2x 1; set sd100 1 }
@@ -47,6 +51,8 @@ foreach a $argv {
         default { error "unknown build option: $a" }
     }
 }
+if {$lcd && $hd720} { error "lcd and hd720 are different builds: choose one" }
+if {$route eq {}} { set route [expr {$hd720 ? 2 : 1}] }
 
 # Generated config header consumed by src/top.v
 set fh [open src/build_config.vh w]
@@ -56,6 +62,8 @@ puts $fh "`define VIDEO_MODE $video_mode"
 if {$elvds} { puts $fh "`define ELVDS" }
 if {$lcd} { puts $fh "`define LCD" }
 if {$lcd} { puts $fh "`define CELL2" }
+if {$hd720} { puts $fh "`define HD720" }
+if {$lcd || $hd720} { puts $fh "`define FSTORE" }
 if {$memtest} { puts $fh "`define MEMTEST" }
 if {$sd2x} { puts $fh "`define SD2X" }
 if {$sd100} { puts $fh "`define SD100" }
@@ -69,6 +77,7 @@ add_file src/tmds_encoder.v
 add_file src/video_timing.v
 add_file src/hdmi_tx.v
 add_file src/lcd_out.v
+add_file src/hd_out.v
 add_file src/uart.v
 add_file src/ctrl_regs.v
 add_file src/panel.v
@@ -80,6 +89,8 @@ add_file src/sdram_test.v
 add_file src/sdram_cal.v
 add_file src/sdram_arb.v
 add_file src/sdram_cdc.v
+add_file src/sdram_fs.v
+add_file src/dep_batch.v
 add_file src/seqmul.v
 add_file src/noise_field.v
 add_file src/i2s_rx.v

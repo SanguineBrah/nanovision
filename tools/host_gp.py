@@ -2,7 +2,8 @@
 through the geometry fields (dr_mode / dr_kind / dr_* reader fields, m7_*, the mirror fields); this turns them
 into geometry-engine programs (gp/*.gpa: one row program + one column
 program, composed) and their parameters, and glides between programs through their amounts (P15 rows, P31
-columns: 0 = plain): the old program glides out, the next one is loaded at 0 and glides in.
+columns: 0 = plain): the old program glides out, the next one is loaded at 0 and glides in. While the other side's
+program shows, the engine keeps running through the load (swap_step: a stand-in for the changing side's program).
 
 Each field choice is a FAMILY of programs (the floor, for example, also draws parallax, reels and lifts); one is
 drawn when the family comes in. Parameters without fields of their own are WALKED (.walk in the program: a random start, then
@@ -59,8 +60,15 @@ def pair_ok(rows, cols):
                                                      #  their entries would interleave out of order)
 MIRROR_GLIDE = (16, 17, 18, 19, 20, 21, 23, 25, 26, 27)   # (the mirror's parameters that glide; P24, its side, glides out and in)
 HC_ON = 64                                  # harmonic change (source 28, 0 .. 127): a chord change above this
-GLIDE = 9                                   # amount steps a frame (256 / 9: ~1 s at 30 fps)
-FULL_AMOUNT = {"floor", "kaleido", "radial", "prism", "glass", "vglass"}   # (the energy axis leaves their amount whole: below)
+GLIDE = 6                                   # a glide's steps a frame (256 / 6: ~1.4 s at 30 fps)
+
+
+def ease(a):
+    """a glide's position (0 .. 256) -> the amount: a soft start and stop (3 t^2 - 2 t^3; at most 1.5 x GLIDE a frame)"""
+    return a * a * (768 - 2 * a) >> 16
+
+
+FULL_AMOUNT = {"floor", "parallax", "kaleido", "radial", "prism", "glass", "vglass"}   # (the energy axis leaves their amount whole: below)
 RNG_SEED = 0x9E3779B9                       # (the director's own xorshift32: gp_dir.c draws the same)
 ROWS = ["rows_plain", "water2", "floor", "drum", "tiles", "wobble", "parallax", "glass", "kaleido", "pulse", "lens", "concertina", "reels", "lifts", "equaliser", "nod", "ball", "radial", "prism", "drops", "shuffle", "tri", "hex"]   # (the row programs in use)
 COLS = ["cols_plain", "mirror", "wavy", "sway", "vlens", "vdrum", "vglass"]   # (the column programs in use)
@@ -81,6 +89,20 @@ OUT_OF_MODE = set()
 FAMILY = {k: [n for n in v if n not in OUT_OF_MODE] for k, v in FAMILY.items()}
 WALKS = {n: gp_load.read_walks(os.path.join(GP, n + ".gpa")) for n in ROWS + COLS}
 SIZE = {n: gp_load.words_of(os.path.join(GP, n + ".gpa")) for n in ROWS + COLS}   # (program words: a pair must fit)
+MODS = {n: gp_load.module(n) for n in ROWS + COLS + ["swap_rows", "swap_cols"]}
+SWAP_LOAD, SWAP_NEW, SWAP_END = 4, 5, 8     # a swap's steps, in brain frames: the old program's lines run until the next frame starts,
+                                            #  the new one is written at SWAP_LOAD, runs from SWAP_NEW, SWAP_END ends it
+START = 2                                   # brain frames after a load that stopped the engine: its first FRAME has run, ROW and LINE follow
+MARKED = {"drops", "shuffle", "tri", "hex"}  # (row programs keeping state in the table: word 255 their mark)
+SWAP_KEEP = {"rows": set(range(8)) | {14}, "cols": set(range(16, 31))}   # (a side's own parameters: the old program's until the load)
+
+
+def fits_swap(rows, cols, new_rows, new_cols):
+    """the programs before and after, and the stand-in between them, all in the program memory"""
+    if rows in MARKED and cols != new_cols:
+        return False                                                    # (a running shuffle's mark is in the switch's word)
+    s = len(MODS["swap_rows" if rows != new_rows or cols == new_cols else "swap_cols"]["words"])
+    return max(SIZE[rows], SIZE[new_rows]) + max(SIZE[cols], SIZE[new_cols]) + 1 + s <= 768
 
 
 def music_words(src):
@@ -115,6 +137,8 @@ class Director:
         self.pin = None                                     # (rows, cols) held, or None (development only)
         self.mg = {}                                        # the mirror's gliding parameters (as on the board)
         self.mside = 0                                      # the mirror's side as loaded (a change glides it out and in)
+        self.sw = None                                      # a swap under way: [side, step, the old program]
+        self.st = 0                                         # frames until a loaded pair's ROW and LINE start
 
     def set_pin(self, v):
         """0x8000 | cols << 8 | rows (indices into ROWS / COLS): hold those programs (still gliding); 0: free. The same
@@ -239,6 +263,8 @@ class Director:
         t_rows, t_cols = self.pin or self.targets(r)
         want = {"rows": t_rows, "cols": t_cols}
         reload = not self.loaded
+        was = {"rows": self.rows, "cols": self.cols}
+        fresh = {"rows": reload, "cols": reload}                      # (a side whose program changed this frame)
         # the engine fetches rows only while the stored frames are written (feedback on, or reduced flash):
         # otherwise a row program's vertical motion cannot show (nod would sway sideways only)
         rows_ok = bool(self.f(r, "fb_enable")) or bool(safe)
@@ -261,9 +287,13 @@ class Director:
                        or ["rows_plain" if side == "rows" else "cols_plain"])
             if side == "rows" and not rows_ok and not self.pin:
                 fam = ["rows_plain"]                                   # (feedback off: the engine has no rows to fetch)
+            if self.sw and self.sw[0] == side:
+                continue                                                # (being swapped: at 0 until it is in)
             if cur not in fam or (self.redraw if side == "rows" else self.redraw_c):
                 if self.amt[side] > 0:
                     self.amt[side] = max(0, self.amt[side] - GLIDE)     # glide out first
+                elif self.sw or self.st:
+                    pass                                                # (one swap, one load at a time)
                 else:
                     name = fam[self.pick(len(fam))]
                     self.walk[side] = []
@@ -276,7 +306,7 @@ class Director:
                     else:
                         self.cols = name
                         self.redraw_c = False
-                    reload = True
+                    fresh[side] = True
                     self.log(f"geometry: {self.rows} + {self.cols}")
             elif self.amt[side] < 256:
                 self.amt[side] = min(256, self.amt[side] + GLIDE)       # glide in
@@ -313,14 +343,14 @@ class Director:
         p.update(self.params(self.rows, r, safe))
         p.update(self.params(self.cols, r, safe))
         if self.cols == "mirror":                                       # the mirror's settings glide: 1/16 of the way a frame,
-            if reload:                                                  #  at least 1, so a drift step never jumps
+            if fresh["cols"]:                                           #  at least 1, so a drift step never jumps
                 self.mside = p[24]
             else:
                 p[24] = self.mside                                      # (the side held until it glides out)
             for k in MIRROR_GLIDE:
                 d = p[k] - self.mg.get(k, 0)
                 st = (abs(d) + 15) >> 4
-                self.mg[k] = p[k] if reload else self.mg.get(k, 0) + (-st if d < 0 else st)
+                self.mg[k] = p[k] if fresh["cols"] else self.mg.get(k, 0) + (-st if d < 0 else st)
                 p[k] = self.mg[k]
         p[13] = self.beat_clock(beat, down, period)
         p[10] = self.tension(src)
@@ -336,25 +366,98 @@ class Director:
         self.esc += ((160 << 8) + energy * 96 - self.esc) >> 5
         er = 256 if self.rows in FULL_AMOUNT else self.esc >> 8
         ec = 256 if self.cols in FULL_AMOUNT else self.esc >> 8
-        p[15], p[31] = self.amt["rows"] * er >> 8, self.amt["cols"] * ec >> 8
+        p[15], p[31] = ease(self.amt["rows"]) * er >> 8, ease(self.amt["cols"]) * ec >> 8
+        if self.cols in ("vdrum", "vglass"):                            # (kaleido's vignette, carried through the rod)
+            p[22] = p[5] * p[15] if self.rows == "kaleido" else 0
         p = {k: v & 0xFFFF for k, v in p.items()}
-        if reload and SIZE[self.rows] + SIZE[self.cols] + 1 > 768:
-            self.loaded = False                                         # (a pin switches its two sides one at a time: hex
-            return                                                      #  with the old vglass would overflow the program
-        if reload:                                                      #  memory; load once both are in)
-            _, _, rows, _ = gp_load.load(self.b, [prog(self.rows), prog(self.cols)], p, run=False)
+        if self.loaded and fresh["rows"] != fresh["cols"]:
+            side = "rows" if fresh["rows"] else "cols"
+            if self.amt["cols" if side == "rows" else "rows"] > 0 and fits_swap(was["rows"], was["cols"], self.rows, self.cols):
+                self.sw = [side, 0, was[side]]                          # (the other side shows: swap, the engine running)
+        if self.sw:
+            p = self.swap_step(p)
+        elif fresh["rows"] or fresh["cols"]:
+            if SIZE[self.rows] + SIZE[self.cols] + 1 > 768:
+                self.loaded = False                                     # (a pin switches its two sides one at a time: hex
+                return                                                  #  with the old vglass would overflow the program
+                                                                        #  memory; load once both are in)
+            gp_load.load_pair(self.b, MODS[self.rows], MODS[self.cols], p)
             if self.rows != self.lrows:                                 # a new row program: table 255 is no program's
                 gp_load.put(self.b, gp_load.A_TABLE + 255, 0)           #  mark (shuffle, tri, hex and drops keep state
             self.lrows = self.rows                                      #  there; the others' tables would pass for it)
-            gp_load.put(self.b, gp_load.A_CTL, 1 | (2 if rows else 0))
+            gp_load.put(self.b, gp_load.A_CTL, 1)
+            self.st = START
             self.loaded = True
             self.sent = dict(p)
             return
+        if self.st:
+            self.st -= 1
+            if not self.st:
+                gp_load.start_pair(self.b, MODS[self.rows], MODS[self.cols])
         ch = {k: v for k, v in p.items() if self.sent.get(k) != v}
         if ch:
             gp_load.put_params(self.b, ch)
             self.sent.update(ch)
 
+    def chain(self, side, h, first=None):
+        """(first: called once FRAME is set) what each event runs on one side: h, its handlers (-1 none). A row program's are the entries; a column
+        program's follow the row program's ENDs, or are the entries where that has no handler"""
+        R, cb = MODS[self.rows], gp_load.END_AT - SIZE[self.cols]
+        nxt = gp_load.handlers(MODS[self.cols], cb)
+        for e in range(3):
+            if e == 1 and first:
+                first()
+            if side == "rows":
+                t = h[e] if h[e] >= 0 else nxt[e]
+            elif R["entry"][e] >= 0:
+                for i, (w, reg) in enumerate(zip(R["words"], R["region"])):
+                    if w == gp_load.END and reg == e:
+                        gp_load.put(self.b, i, gp_load.jump(h[e]))
+                continue
+            else:
+                t = h[e]
+            gp_load.put(self.b, gp_load.A_ENTRY + e, t if t >= 0 else gp_load.END_AT)
+
+    def swap_step(self, p):
+        """One step a frame of replacing one side's program while the other side's shows, the engine running: the
+        stand-in (swap_rows / swap_cols) takes the changing side's place: the frame under way goes on with the old
+        program's lines (the table word 0), the next is plain (P29 1) and the new one is written, then it runs (2); each
+        switch at a frame's start. At last the events go to the new program directly. The amount stays 0 throughout.
+        The old program's FRAME never runs under the stand-in, and the word is cleared only once FRAME is the stand-in's:
+        the shuffles keep their mark in the same word (their FRAME would write it over the switch).
+        -> the parameters that may be sent now"""
+        side, k, old = self.sw
+        rows = side == "rows"
+        new = self.rows if rows else self.cols
+        O, N, S = MODS[old], MODS[new], MODS["swap_rows" if rows else "swap_cols"]
+        E = gp_load.END_AT
+        obase, nbase = (0, 0) if rows else (E - len(O["words"]), E - len(N["words"]))
+        cb = E - SIZE[self.cols]
+        at = cb - len(S["words"]) if rows else SIZE[self.rows]            # (the stand-in's place: free before and after)
+        lt = 254 if "vglass" in (self.cols, old) else 255                 # (the switch's table word: no program's there)
+        nxt = gp_load.handlers(MODS[self.cols], cb) if rows else [-1] * 3
+        if k == 0:
+            gp_load.put_params(self.b, {29: 1, 30: lt | (256 if old in CL_WRITERS else 0) | (0 if rows and self.cols == "vlens" else 512)})
+            gp_load.put_words(self.b, at, gp_load.place(S, at, nxt, *[[h if h >= 0 else n for h, n in zip(gp_load.handlers(M, m), nxt)]
+                                                                    for M, m in ((O, obase), (N, nbase))]))   # (no handler: on to the next)
+            self.chain(side, gp_load.handlers(S, at), lambda: gp_load.put(self.b, gp_load.A_TABLE + lt, 0))
+        elif k == SWAP_LOAD:
+            gp_load.put_words(self.b, nbase, gp_load.place(N, nbase, nxt if rows else None))
+            gp_load.put_table(self.b, N["table"], lt)
+            q = {**N["params"], **{n: v for n, v in p.items() if n in SWAP_KEEP[side]}}
+            gp_load.put_params(self.b, q)
+            self.sent.update(q)
+            gp_load.put(self.b, gp_load.A_CTL, 1 | (2 if MODS[self.rows]["rows"] or MODS[self.cols]["rows"] else 0))
+        elif k == SWAP_NEW:
+            gp_load.put_params(self.b, {29: 2})
+        elif k == SWAP_END:
+            self.chain(side, gp_load.handlers(N, nbase))
+            gp_load.put(self.b, gp_load.A_TABLE + 255, 0)                 # (no program's mark: as after a load)
+            self.lrows = self.rows
+        self.sw = [side, k + 1, old] if k < SWAP_END else None
+        return {n: v for n, v in p.items() if n not in SWAP_KEEP[side]} if k < SWAP_LOAD else p
+
     def off(self):
         gp_load.put(self.b, gp_load.A_CTL, 0)
         self.loaded = False
+        self.sw, self.st = None, 0

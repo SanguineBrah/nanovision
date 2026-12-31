@@ -64,6 +64,7 @@ line:   IN r1, Y
         SUB r9, r9, r10         ;  W/2 alone a row program's zoom would push the picture sideways, on every beat)
         LD r11, 15
         ADD r9, r9, r11         ; (+ its shift)
+        ADDI r9, r9, 128        ; (to the nearest pixel, as cols_plain)
         LDI r12, 2*W
         SHL r12, r12, 8         ; one mirrored period: the start reduced into [0, period) (the engine
         DIV r13, r9, r12, 0     ;  wraps once a pixel; a zoomed-out row program's start lies periods out)

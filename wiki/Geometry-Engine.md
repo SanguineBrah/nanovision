@@ -33,8 +33,8 @@ Contents:
 17. [Writing and checking a new program](#writing-and-checking-a-new-program)
 
 Numbers below are given for the HDMI build (1920 x 1080 shown as a 480 x 270 grid of 4 x 4-pixel cells) with
-the LCD build (800 x 480 shown as 400 x 240 cells of 2 x 2 pixels) in brackets where it differs. Both run the
-pixel clock at 74.25 MHz.
+the LCD build (800 x 480 shown as 400 x 240 cells of 2 x 2 pixels) in brackets where it differs. The 720p
+build is composed as the HDMI build, so its numbers are the same. All run the pixel clock at 74.25 MHz.
 
 ---
 
@@ -437,6 +437,9 @@ priority order (`src/top.v`):
    everything.
 5. the attractor's deposits
 
+The 720p build puts the geometry engine's row fetch first; its stored frames use the clocks left over (see
+[Video-Pipeline](Video-Pipeline.md#720p-output)).
+
 The SDRAM (2M x 32, 4 banks of 2048 rows of 256 words, CAS latency 2) keeps one row open per bank. Reads in an
 open row stream at one per clock. A read in another row costs a precharge and an activate. The controller tiles
 the stored picture (`TILE = 1` in `src/sdram.v`): an SDRAM row holds a 16 x 16-cell tile, and the four banks
@@ -501,6 +504,10 @@ Snippets in this release:
   `DDS` set to 0. Used by floor, drum, glass, wobble, parallax, concertina, reels, lifts, equaliser and shuffle.
 - `_drumframe.inc`: the drum family's FRAME logic (latched radius, travel and wrap, rolling to the axis, the camera
   wrapped into the surface's period). Used by drum and glass.
+- `_drift.inc`: a camera or scroll that drifts (see [Offsets that drift](#offsets-that-drift)). Used by floor, tiles,
+  reels and lifts.
+- `_swaplists.inc`: ends the lists an outgoing program left in force. Used by the two stand-ins (see
+  [Replacing a program](#replacing-a-program)).
 
 ---
 
@@ -519,14 +526,23 @@ P8 .. P13 lie in the row range but are written by the brain with the music (see 
 them, and column programs may too.
 
 The **amount** (0 .. 256) is how much of the effect shows. At amount 0 every program is the identity: plain rows,
-light 1, every column `x -> x`. The checker verifies this for every pair, which lets the brain glide effects in and
-out without a jump.
+light 1, every column `x -> x`, whatever its other parameters say. The checker verifies this for every pair, which
+lets the brain glide effects in and out without a jump. So *everything* a program does must be scaled by the amount:
+a tilt or a phase left at full strength still bends the picture at amount 0, and it jumps when the program changes.
+
+#### Offsets that drift
+
+A camera or scroll that keeps moving must not be shown as `position x amount`. The position may be many turns from
+home, so the picture would race through all of them during a glide, and it would jump at every wrap while the amount
+is below 1. Keep the offset *as shown* instead (`_drift.inc`): it moves at `speed x amount`, wraps at the picture's
+seamless period, and shrinks in proportion while the amount falls, so it is home by the shortest way when the
+effect is gone.
 
 **Horizontal motion from a row program** goes through the column stepper, so it stays pixel-precise. The row
-program writes a column scale `m14` and shift `m15` per line. `cols_plain` applies them as `START = m15`,
+program writes a column scale `m14` and shift `m15` per line. `cols_plain` applies them as `START = m15 + 128` (half a pixel, so shifts round to the nearest one),
 `DU = m14`. The other column programs compose their own mapping with them: `sway` and `wavy` scale and offset
 their mapping by them, and `vdrum`/`vglass` map their breakpoints through them. `mirror` carries only the row
-program's pan (`m15 + (m14 - 1) W/2`), because its fold has no room for a scale.
+program's pan (`m15 + (m14 - 1) W/2`), because its fold has no room for a scale; the scale comes back as the mirror's amount goes to 0.
 
 ### Composition
 
@@ -534,9 +550,13 @@ The two programs are concatenated into one image:
 
 ```
 0                      : row program
-R                      : column program (its branch targets moved by R)
-R + C                  : a shared END
+...                    : free
+767 - C                : column program (its branch targets moved there)
+767                    : a shared END
 ```
+
+With the two at opposite ends, either can be replaced while the other stays where it is. (`gp_load.py` run by hand
+packs the column program right behind the row program instead; the behaviour is the same.)
 
 Every `END` in the row program's `frame`, `row` or `line` region becomes `JMP` to the column program's handler
 for the same event, if the column program has one. Each entry address is the row program's handler if it has
@@ -571,32 +591,32 @@ builds. What each program looks like, its family and its partners are on [Effect
 | pulse | row | 59 | line | |
 | concertina | row | 81 | line | |
 | equaliser | row | 159 | line | |
-| nod | row | 92 | line | |
+| nod | row | 103 | line | |
 | drops | row | 751 | line | fetch + column |
 | water2 | row | 223 | line | fetch |
 | wobble | row | 102 | line | |
-| floor | row | 164 | line | |
-| parallax | row | 111 | line | |
-| reels | row | 83 | line | |
-| lifts | row | 83 | line | |
-| drum | row | 152 | line | |
-| glass | row | 150 | line | |
+| floor | row | 180 | line | |
+| parallax | row | 135 | line | |
+| reels | row | 94 | line | |
+| lifts | row | 93 | line | |
+| drum | row | 163 | line | |
+| glass | row | 163 | line | |
 | lens | row | 80 | line | |
 | ball | row | 528 | line | fetch + column |
-| tiles | row | 74 | line | |
-| kaleido | row | 111 | row | |
+| tiles | row | 87 | line | |
+| kaleido | row | 113 | row | |
 | radial | row | 503 | row | fetch |
 | prism | row | 740 | row | fetch |
 | shuffle | row | 463 | line | fetch + column |
 | tri | row | 725 | line | fetch + column |
 | hex | row | 752 | line | fetch + column |
-| cols_plain | column | 13 | | |
-| wavy | column | 64 | | |
-| sway | column | 54 | | |
+| cols_plain | column | 14 | | |
+| wavy | column | 65 | | |
+| sway | column | 55 | | |
 | vlens | column | 151 | (turns the fetch on) | fetch + column |
-| vdrum | column | 359 | | column |
-| vglass | column | 477 | | column |
-| mirror | column | 147 | | |
+| vdrum | column | 396 | | column |
+| vglass | column | 451 | | column |
+| mirror | column | 165 | | |
 
 ---
 
@@ -604,7 +624,7 @@ builds. What each program looks like, its family and its partners are on [Effect
 
 A row program and a column program may run together only if `pair_ok(rows, cols)` in `tools/host_gp.py` (and
 `pair_ok` in `firmware/bl616_brain/gp_dir.c`) is true. With 23 row programs and 7 column programs there are 161
-combinations, of which **96 pairs are allowed**, on both the HDMI and the LCD build. `tools/check_gp_progs.py`
+combinations, of which **96 pairs are allowed**, on every build. `tools/check_gp_progs.py`
 checks exactly these 96, with the walked parameters and the brain's own settings at their extremes.
 
 ### The rules
@@ -690,9 +710,9 @@ they are measured.
 
 ### The amounts
 
-`P15 = row amount x energy scale`, `P31 = column amount x energy scale`. The **amount** glides by 9 per frame
-(256 / 9 is about 1 s at 30 frames per second). The **energy scale** follows the brain's calm-to-intense energy axis
-(see [Brain](Brain.md#energy-chapters)), smoothed and linear, from 62 % (energy 0) to 100 % (energy 255). Programs in `FULL_AMOUNT` (floor, kaleido, radial, prism, glass,
+`P15 = row amount x energy scale`, `P31 = column amount x energy scale`. The **amount** glides from 0 to 256 in about
+1.4 s, starting and stopping softly (`3t^2 - 2t^3`). The **energy scale** follows the brain's calm-to-intense energy axis
+(see [Brain](Brain.md#energy-chapters)), smoothed and linear, from 62 % (energy 0) to 100 % (energy 255). Programs in `FULL_AMOUNT` (floor, parallax, kaleido, radial, prism, glass,
 vglass) skip the energy scale and only glide: their amount blends each line with the plain picture, and a partial
 blend folds or stretches them.
 
@@ -711,8 +731,7 @@ Each frame, for each side (rows, columns):
    the plain program. While feedback is off (and reduced-flash mode is off), rows are always `rows_plain`.
 2. **Switch only through zero.** If the current program is no longer allowed, or a phrase boundary asked for a
    redraw, the amount glides down to 0. At 0 a new program is drawn, its walked parameters get random starting
-   values, and the whole pair is reloaded. The engine is stopped while the words load, which briefly hands the
-   rows back to the compositor. The new program then glides in from 0. A phrase boundary triggers a redraw with
+   values, and it is loaded (see [Replacing a program](#replacing-a-program)). It then glides in from 0. A phrase boundary triggers a redraw with
    probability 1/4 per side, only at full amount and only if the family has more than one program.
 3. **Walk the parameters.** Each `.walk` parameter steps toward a random target by at most `step` per frame and
    picks a new target when it arrives. Busy music (the kick or hi-hat onset density) adds steps, up to twice the
@@ -746,8 +765,29 @@ A program word therefore takes two register writes, and consecutive words need n
 | 1056 / 1057 / 1058 | entry addresses of FRAME / ROW / LINE |
 | 1059 | control: bit 0 run, bit 1 rows |
 
-A load is: control 0 (stop), program words from 0, table, parameters, entries, then control
-`1 | (rows ? 2 : 0)`. The engine reports itself in status register `0x9E`: bit 15 is set on an engine bitstream,
+### Replacing a program
+
+One side usually changes while the other side's effect is showing, so the change must not disturb it. A program
+takes longer to write than a frame lasts. If the engine simply stopped for it, the other effect would vanish for a
+frame, which reads as a flash.
+
+**The swap** (`swap_step` in `gp_dir.c` and `host_gp.py`) keeps the engine running. A small *stand-in* program
+(`gp/swap_rows.gpa` or `gp/swap_cols.gpa`) is written into the free space between the two programs and takes the
+outgoing side's place in the event chain. It behaves as the plain program while the new one is written over the old
+one, then it hands each event to the new program, and at last it is taken out of the chain again. Every switch
+happens at the start of a frame: FRAME copies P29 into a table word, and ROW and LINE follow that word. The swap
+takes about 9 frames, all at amount 0. P29 and P30 are reserved for it.
+
+**The stopped load** is used when both sides are plain or change together, or when the two programs and the
+stand-in do not fit in 768 words. Control 0 stops the engine (the plain picture shows), then come the program words,
+table and parameters, with FRAME as the only entry, and control 1. Two frames later, once the new program's FRAME has
+run, the ROW and LINE entries and control `1 | (rows ? 2 : 0)` follow. Without that wait the lines would run on
+whatever the previous program left in memory.
+
+`python tools/check_gp_swaps.py` runs every swap the director can make on the model, with the register writes
+arriving at the link's speed anywhere in a frame, and compares every line with one where nothing is being replaced.
+
+The engine reports itself in status register `0x9E`: bit 15 is set on an engine bitstream,
 and bits 14:0 hold the last event's instruction count. The brain checks bit 15 before running the director.
 
 ---
@@ -840,7 +880,7 @@ row:    IN r1, Y            ; the line being prepared (line mode: a fetch per li
 ```
 
 `pulse` has no LINE handler. With `cols_plain` as the partner, `cols_plain`'s LINE handler writes
-`START = m15` and `DU = m14` on every line, so the horizontal stretch `u = m15 + x (1 - q/2)` keeps the screen's
+`START = m15 + 128` (half a pixel, for rounding) and `DU = m14` on every line, so the horizontal stretch `u = m15 + x (1 - q/2)` keeps the screen's
 centre column fixed.
 
 **Cost:** the ROW handler is 10 single-clock-class instructions (about 3 clocks each) plus one `MUL` whose
@@ -860,14 +900,16 @@ amount 0, `q = 0`, so `V0` is each line's own row and `m14 = 1`, `m15 = 0`: the 
    - the per-line and FRAME clock budgets
    - the row-step and start-point ranges
    - the column-list and fetch-list rules
-   - the identity at amount 0
+   - the identity at amount 0, with the director's settings at their extremes
    - inherited outputs and memory
 
    Busy programs (ball, drops, the shuffles) also get a long stress run, and the rods get a sweep of every
    position near the screen edges.
-4. Run `tools/gen_gp_tables.py`, then again with `NV_VIDEO=lcd`, to regenerate `gp_tables.h` and
+4. Run `tools/check_gp_swaps.py --only NAME`, which replaces the program and its partners in every combination
+   (`--cover`: each program once out and once in beside each partner, much quicker).
+5. Run `tools/gen_gp_tables.py`, then again with `NV_VIDEO=lcd`, to regenerate `gp_tables.h` and
    `gp_tables_lcd.h`. Rebuild and flash the brain (see [Programming](Programming.md)).
-5. If the program takes parameters from drift fields, or belongs in `FULL_AMOUNT`, also edit
+6. If the program takes parameters from drift fields, or belongs in `FULL_AMOUNT`, also edit
    `firmware/bl616_brain/gp_dir.c` (`params()` and the `FULL_AMOUNT` test), which are written out by hand.
 
 The checker catches what the hardware cannot do, not what looks bad. Keep motion smooth (no stepping at cell

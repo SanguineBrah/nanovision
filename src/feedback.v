@@ -245,7 +245,8 @@ module feedback #(
     reg        ytop_q = 1'b0, slot_ok = 1'b0;
     always @(posedge clk) begin yrow_q <= yrow; ytop_q <= ytop; slot_ok <= {1'b0, yrow} < GH - 10'd1; end
     wire ev_slot  = de && (x == 12'd1) && ytop_q && slot_ok;                     // prepare the next row
-    wire ev_frame = (x == 0) && (y == V_ACTIVE + 2);                             // prepare row 0
+    reg  ev_frame = 1'b0;                                                        // prepare row 0: x 0 of line V_ACTIVE + 2
+    always @(posedge clk) ev_frame <= (x == H_TOTAL - 1) && (y == V_ACTIVE + 1); // (registered: it starts long paths)
 
     // ------------------------------------------------------------------ job state
     localparam J_IDLE = 3'd0, J_COEF = 3'd1, J_SETUP = 3'd2, J_READ = 3'd3, J_WRITE = 3'd4, J_WAITCA = 3'd5,
@@ -521,6 +522,7 @@ module feedback #(
     reg        pq_v;
     reg [8:0]  pq_k, pq_row;
     reg [23:0] pq_c, pq_f;
+    reg [7:0]  pq_y;                               // pq_c's luminance (qy), formed a stage early (timing)
     reg [3:0]  pq_s;
     reg [7:0]  pq_mix, pq_decay, p2_mix, pa_mix;
     reg        pd_v;
@@ -532,8 +534,10 @@ module feedback #(
     // luminance (the same offset on r, g, b keeps the hue: state changes shift hue, not brightness),
     // then saturated red is softened (green and blue raised to >= ~0.44 red). Shifts and adds only.
     reg  [7:0]  bright_c = 8'd0;                  // mean luminance of the automaton alone (stats below)
-    wire [7:0]  qy = {2'b00, pq_c[23:18]} + {1'b0, pq_c[15:9]} + {3'b000, pq_c[15:11]} +
-                     {4'b0000, pq_c[15:12]} + {4'b0000, pq_c[7:4]};          // ~ .25 r + .69 g + .06 b
+    function [7:0] lumf; input [23:0] c; begin
+        lumf = {2'b00, c[23:18]} + {1'b0, c[15:9]} + {3'b000, c[15:11]} + {4'b0000, c[15:12]} + {4'b0000, c[7:4]};
+    end endfunction                                                          // ~ .25 r + .69 g + .06 b
+    wire [7:0]  qy = pq_y;
     wire signed [9:0]  qd = $signed({2'b00, bright_c}) - $signed({2'b00, qy});
     reg  signed [9:0]  pd_d34 = 10'sd0;
     // chroma boost (`chroma`): each channel's distance from the colour's own luminance, scaled by
@@ -756,6 +760,7 @@ module feedback #(
         // stage q: palette, local mix / decay from the noise field
         pq_v <= ps_v; pq_lm <= ps_lm; pq_ln <= {df_b, 1'b0}; pq_k <= ps_k; pq_row <= ps_row; pq_s <= ps_s; pq_f <= ps_f;
         pq_c <= show_field ? {ps_n, ps_n, ps_n} : pal_w[ps_s];
+        pq_y <= lumf(show_field ? {ps_n, ps_n, ps_n} : pal_w[ps_s]);
         pq_mix   <= (mx_loc < $signed({3'd0, mix_floor})) ? mix_floor : (mx_loc > 255) ? 8'd255 : mx_loc[7:0];
         pq_decay <= (dc_loc < $signed({3'd0, dec_floor})) ? dec_floor : (dc_loc > 255) ? 8'd255 : dc_loc[7:0];
         // stage d: decay products

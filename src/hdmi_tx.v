@@ -22,9 +22,9 @@ module hdmi_tx #(
     input  wire [7:0]  r,
     input  wire [7:0]  g,
     input  wire [7:0]  b,
-    output reg  [9:0]  sym0,   // blue  / sync + packet header
-    output reg  [9:0]  sym1,   // green
-    output reg  [9:0]  sym2    // red
+    output wire [9:0]  sym0,   // blue  / sync + packet header
+    output wire [9:0]  sym1,   // green
+    output wire [9:0]  sym2    // red
 );
     `include "avi_infoframe.vh"
     localparam [63:0] PKT_SP0 = (VIC == 1)  ? PKT_SP0_VIC1  :
@@ -78,30 +78,16 @@ module hdmi_tx #(
     wire [1:0] ctl10 = (vid_pre || di_pre) ? 2'b01 : 2'b00;  // {CTL1, CTL0}
     wire [1:0] ctl32 = di_pre              ? 2'b01 : 2'b00;  // {CTL3, CTL2}
 
-    // ---------------- TMDS encoders (1 clock latency) ----------------
-    wire [9:0] q0, q1, q2;
-    tmds_encoder enc0 (.clk(clk), .rst(rst), .data(b), .ctrl({vs, hs}), .de(de), .q(q0));
-    tmds_encoder enc1 (.clk(clk), .rst(rst), .data(g), .ctrl(ctl10),    .de(de), .q(q1));
-    tmds_encoder enc2 (.clk(clk), .rst(rst), .data(r), .ctrl(ctl32),    .de(de), .q(q2));
-
-    // ---------------- Stage t+1: register period type and TERC4 symbols ----------------
-    localparam M_TMDS = 2'd0, M_VGB = 2'd1, M_DGB = 2'd2, M_DAT = 2'd3;
-    reg [1:0] mode;
-    reg [9:0] t0, t1, t2;
-    always @(posedge clk) begin
-        mode <= vid_gb ? M_VGB : di_gb ? M_DGB : di_dat ? M_DAT : M_TMDS;
-        t0   <= terc4(d0);
-        t1   <= terc4(d1);
-        t2   <= terc4(d2);
-    end
-
-    // ---------------- Stage t+2: output mux ----------------
-    always @(posedge clk) begin
-        case (mode)
-            M_VGB: begin sym0 <= 10'b1011001100; sym1 <= 10'b0100110011; sym2 <= 10'b1011001100; end
-            M_DGB: begin sym0 <= t0;             sym1 <= 10'b0100110011; sym2 <= 10'b0100110011; end
-            M_DAT: begin sym0 <= t0;             sym1 <= t1;             sym2 <= t2;             end
-            default: begin sym0 <= q0;           sym1 <= q1;             sym2 <= q2;             end
-        endcase
-    end
+    // ---------------- Symbols outside the video (guard bands, data island, control), and the encoders ----------------
+    // control symbol of {c1, c0}
+    function [9:0] ctls;
+        input [1:0] c;
+        ctls = {~(c[1] ^ c[0]), ~c[0], c[0] ? 8'b10101011 : 8'b01010100};
+    endfunction
+    wire [9:0] a0 = vid_gb ? 10'b1011001100 : (di_gb || di_dat) ? terc4(d0) : ctls({vs, hs});
+    wire [9:0] a1 = (vid_gb || di_gb) ? 10'b0100110011 : di_dat ? terc4(d1) : ctls(ctl10);
+    wire [9:0] a2 = vid_gb ? 10'b1011001100 : di_gb ? 10'b0100110011 : di_dat ? terc4(d2) : ctls(ctl32);
+    tmds_encoder enc0 (.clk(clk), .rst(rst), .data(b), .aux(a0), .de(de), .q(sym0));
+    tmds_encoder enc1 (.clk(clk), .rst(rst), .data(g), .aux(a1), .de(de), .q(sym1));
+    tmds_encoder enc2 (.clk(clk), .rst(rst), .data(r), .aux(a2), .de(de), .q(sym2));
 endmodule

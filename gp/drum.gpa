@@ -25,7 +25,7 @@
 .table 192 221 220 219 217 216 215 214 212 211 209 208 207 205 204 202 200
 .table 208 199 197 195 194 192 190 188 186 185 183 181 179 176 174 172 170
 .table 224 168 165 163 160 158 155 153 150 147 144 141 138 135 131 128 124
-.table 240 121 117 113 109 104 100 95 89 84 78 71 64 55 45 32 32
+.table 240 121 117 113 109 104 100 95 89 84 78 71 64 55 45 32 0     ; (255: the director's mark, not read)
 frame:  LDI r14, 3
         OUT FETCH, r14          ; (rows and columns mirrored: a seamless surface)
         LDI r14, 2*GH
@@ -39,6 +39,8 @@ frame:  LDI r14, 3
         ST 14, r14              ; m14: the column scale handed to the column program (x 65536): 1
         LDI r14, 0
         ST 15, r14              ; m15: the column shift (px x 256): 0 -- set per line by programs that move columns
+        LDI r14, 1
+        ST 6, r14               ; m6: standing still, the drum spins (the drift's camera)
 .use drumframe
         END
 droll:  SUB r5, r5, r11         ; rolling: the front surface moves at twice the drum's speed. The camera is the
@@ -83,8 +85,8 @@ line:   IN r1, Y
         LDI r5, 256
         BGE r1, r3, dlit
         DIV r6, r1, r3, 7
-        LDI r7, 127
-        MIN r6, r6, r7
+        LDI r7, 126             ; (to entry 254: 255 is the director's mark, cleared to 0 on a row program change --
+        MIN r6, r6, r7          ;  read there, the rim went black)
         ADDI r6, r6, 128
         TBL r5, r6              ; the light
 dlit:

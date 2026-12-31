@@ -6,10 +6,12 @@ sdk_add_include_directories(.)
 target_sources(app PRIVATE brain.c music.c audio.c attr_search.c spectral.c ca_search.c osc.c tone.c beat.c metre.c gp_dir.c div64.c memcpy_small.c mathf.c)
 # no start-up banner (main.c: printf / puts no-ops, the bl_show_* functions wrapped to empty ones)
 sdk_add_compile_definitions(-DCONFIG_BOARD_SHOW_LOG_DISABLE)
-# the LCD build's brain (800 x 480, nv_mode.h): NV_VIDEO=lcd in the environment -- a fresh build directory when
-# switching modes (CMake reads it at configure time)
+# the LCD build's brain (800 x 480, nv_mode.h): NV_VIDEO=lcd in the environment; the 720p build's (the HDMI brain, its
+# output a frame later): NV_VIDEO=hd720 -- a fresh build directory when switching modes (CMake reads it at configure time)
 if("$ENV{NV_VIDEO}" STREQUAL "lcd")
     sdk_add_compile_definitions(-DNV_LCD)
+elseif("$ENV{NV_VIDEO}" STREQUAL "hd720")
+    sdk_add_compile_definitions(-DNV_HD720)
 endif()
 # a size test (main.c nv_pad): NV_PAD_KB=<kB> in the environment links that much constant data (a fresh build
 # directory when switching, as for NV_VIDEO)

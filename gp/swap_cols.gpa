@@ -1,0 +1,36 @@
+; The stand-in that swaps a column program without stopping the engine: as swap_rows.gpa, with the plain columns
+; in between (the row program's m14, m15 as cols_plain). The row program runs on all the while. There is nothing
+; after a column program: its handlers end the event.
+frame:  IN r0, P29
+        IN r1, P30
+        OUT TP, r1
+        OUT TW, r0
+        LDI r2, 1
+        BLT r0, r2, 1000
+        BNE r0, r2, 1004
+.use swaplists
+        LDI r1, 0
+        OUT DDU, r1             ; (from here as cols_plain)
+        OUT SHIFT, r1
+        LDI r1, W
+        OUT PERIOD, r1
+        LDI r1, 2
+        OUT FOLD, r1
+        END
+row:    IN r1, P30
+        TBL r0, r1
+        LDI r2, 1
+        BLT r0, r2, 1001
+        BNE r0, r2, 1005
+        END
+line:   IN r1, P30
+        TBL r0, r1
+        LDI r2, 1
+        BLT r0, r2, 1002
+        BNE r0, r2, 1006
+        LD r1, 15
+        ADDI r1, r1, 128
+        OUT START, r1
+        LD r1, 14
+        OUT DU, r1
+        END

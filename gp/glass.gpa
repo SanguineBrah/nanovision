@@ -1,15 +1,13 @@
-; Rows: a glass rod -- the drum as a cylinder of glass: the picture behind it seen through it, inverted and
-; magnified through the middle, squeezed to the rim, which catches the light (Fresnel). Travels as the drum; while
-; it moves its camera holds (optics: the picture behind stays put). Table 0 .. 127: asin (/ (pi/2), x 65535); 128 .. 255: the glass's light (rim > 1).
-; P0 axis (row)   P1 radius (rows)   P2 camera   P3 travel (0 parked)   P4 magnification (/ 256)   P15 amount
+; Rows: a glass rod -- the drum as a cylinder of glass lying on the picture: straight through the middle, upright and life size,
+; bent and squeezed to the rim, which catches the light (Fresnel). Travels as the drum, but has no camera
+; (optics: the picture under it stays put -- it refracts what it passes over; spinning is the drum's). Table 0 .. 127: asin (/ (pi/2), x 65535); 128 .. 255: the glass's light (rim > 1).
+; P0 axis (row)   P1 radius (rows)   P2 (unused: the drum's spin)   P3 travel (0 parked)   P4 (unused)   P15 amount
 .rows
 .p 0 135
 .p 1 115
 .p 2 32
 .p 3 0
-.p 4 256
 .p 15 256
-.walk 4 128 384 0
 .table 0 0 329 657 986 1314 1643 1972 2301 2630 2959 3289 3618 3948 4278 4609 4939
 .table 16 5270 5601 5933 6265 6598 6931 7264 7598 7932 8267 8602 8938 9275 9612 9949 10288
 .table 32 10627 10967 11307 11649 11991 12334 12678 13022 13368 13715 14062 14411 14760 15111 15463 15816
@@ -25,7 +23,7 @@
 .table 192 235 235 236 236 237 237 238 239 239 240 241 242 243 244 245 246
 .table 208 247 249 250 252 253 255 257 259 261 263 265 268 270 273 276 279
 .table 224 282 286 289 293 297 301 305 310 314 319 325 330 336 342 348 355
-.table 240 362 369 376 384 393 401 410 420 429 439 450 461 473 485 497 510
+.table 240 362 369 376 384 393 401 410 420 429 439 450 461 473 485 497 0     ; (255: the director's mark, not read)
 frame:  LDI r14, 1
         OUT FETCH, r14          ; (rows: the plain repeat -- the mirrored one turns the surface backwards in its
                                 ;  mirrored half; columns mirrored)
@@ -40,10 +38,12 @@ frame:  LDI r14, 1
         LDI r14, GH
         SHL r14, r14, 8
         ST 5, r14               ; m5: the camera's period (rows x 256): the plain repeat's GH
+        LDI r14, 0
+        ST 6, r14               ; m6: never spins (optics: parked, the picture behind stays put)
+        ST 0, r14               ; m0: no camera (the rod shows what is under it: a drum before it left its own here)
 .use drumframe
         END
-droll:  JMP dcam_u0              ; (moving: the camera holds -- the picture behind the glass stays put, so the
-                                ;  inverted picture streams through it at (1 + m) / m x the rod's speed)
+droll:  JMP dcam_u0              ; (moving too: no camera -- the picture under the glass stays put)
 row:    IN r9, Y
         SHR r1, r9, CL2         ; (the line's own row: plain)
         SHL r10, r1, 8
@@ -60,10 +60,10 @@ row:    IN r9, Y
         TBL r6, r6              ; asin
         LD r7, 2
         MUL r6, r7, r6, 16      ; R' asin (x 256)
-        IN r7, P4
-        MUL r6, r6, r7, 8       ; x the magnification
+        LDI r7, 61867
+        MUL r6, r6, r7, 16      ; x pi / 2 / 1.664: life size at the centre
         LDI r7, 0
-        BLT r2, r7, dpos        ; (inverted: the far side shows below the centre)
+        BGE r2, r7, dpos        ; (upright: the near side shows on its own side of the centre)
         SUB r6, r7, r6
 dpos:   ADD r10, r3, r6
         LD r7, 4
@@ -83,8 +83,8 @@ line:   IN r1, Y
         LDI r5, 256
         BGE r1, r3, dlit
         DIV r6, r1, r3, 7
-        LDI r7, 127
-        MIN r6, r6, r7
+        LDI r7, 126             ; (to entry 254: 255 is the director's mark, cleared to 0 on a row program change --
+        MIN r6, r6, r7          ;  read there, the rim went black)
         ADDI r6, r6, 128
         TBL r5, r6              ; the light
 dlit:

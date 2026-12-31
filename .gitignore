@@ -11,7 +11,7 @@ live/
 # tool caches (tools/check_gp_progs.py)
 .cache/
 # simulation outputs
-sim/symbols.txt
+sim/symbols*.txt
 sim/*.vvp
 __pycache__/
 sim/ca_frames.txt
@@ -30,4 +30,5 @@ sim/eq/log_*.txt
 sim/eq/old_*.v
 sim/eq/*.vvp
 sim/lcd_cfg/
+sim/hd720_cfg/
 sim/_turb_sin.v

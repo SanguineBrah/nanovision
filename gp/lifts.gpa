@@ -30,17 +30,10 @@ frame:  LDI r14, 3
         ADD r1, r1, r2
         LDI r5, 2*H
         SHL r5, r5, 8-CL2       ; (the mirrored period, 2 GH rows)
-        LDI r6, 0               ; (into 0 .. the period from below too: m0 is whatever the program before left;
-pl0:    BGE r1, r6, pl1         ;  unwrapped, a negative scroll would start the fetch thousands of rows off)
-        ADD r1, r1, r5
-        JMP pl0
-pl1:    BLT r1, r5, pl2
-        SUB r1, r1, r5
-        JMP pl1
-pl2:    ST 0, r1                ; m0: the scroll (rows x 256)
-        IN r6, P15
-        MUL r1, r1, r6, 8
-        ST 1, r1                ; m1: the scroll x the amount
+        LD r6, 1
+.use drift
+        ST 0, r1                ; m0: the scroll as shown (rows x 256)
+        ST 1, r3                ; m1: the amount last frame
         LDI r1, 0
         OUT U0, r1
         OUT DVC, r1
@@ -53,7 +46,7 @@ row:    IN r9, Y
         MUL r3, r9, r2, 0
         LDI r4, H
         DIV r3, r3, r4, 0       ; the band
-        LD r5, 1
+        LD r5, 0
         LDI r6, 1
         AND r6, r3, r6
         LDI r7, 0

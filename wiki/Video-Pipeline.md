@@ -49,6 +49,8 @@ The GW2AR-18 has a 64 Mbit SDR SDRAM in the package: 2M words × 32 bits, 4 bank
 | `0x040000` | 256K words | feedback frame B | as above | as above |
 | `0x080000` | 256K words | LCD build: output frame A | `lcd_out` | `lcd_out` |
 | `0x0C0000` | 256K words | LCD build: output frame B | `lcd_out` | `lcd_out` |
+| `0x080000` | 450K words | 720p build: output frame A | `hd_out` | `hd_out` |
+| `0x110000` | 450K words | 720p build: output frame B | `hd_out` | `hd_out` |
 | `0x100000` | 64 words × rows | CA grid: row *r* at `0x100000 + 64 r`, GW/8 words a row, 8 cells × 4 bits a word | CA | CA |
 | `0x1FFF00` | 256 words | calibration scratch | calibration | calibration |
 
@@ -133,6 +135,15 @@ when a deadline is near (`m_urg`), and otherwise between the geometry fetch and 
 
 `LCD (urgent) > CA > compositor > geometry fetch > LCD (normal) > attractor`
 
+720p build: the geometry fetch goes **first**, because it has one line's time and the CA and compositor have
+four:
+
+`geometry fetch > CA > compositor > attractor`
+
+Its stored picture does not go through this chain. The 99 MHz controller (`sdram_fs.v`) takes it as a second
+stream (see [720p output](#720p-output)), and the attractor's deposits are gathered into batches
+(`dep_batch.v`) so they open fewer SDRAM rows.
+
 Calibration takes the bus over entirely while it runs.
 
 ## The feedback frame through memory
@@ -206,6 +217,34 @@ The outputs are emulated LVDS (`ELVDS_OBUF`, LVCMOS33D) at 12 mA drive
 
 TMDS pairs are on FPGA pins 33–40. Hot-plug detect (pin 26) only lights LED2; the output runs
 whether or not a sink is present. The DDC pins (52, 53) are not used.
+
+## 720p output
+
+Many monitors refuse 1080p at 30 Hz. The 720p build (`build.tcl hd720`) composes exactly the HDMI build's picture
+(1920 × 1080, 30 frames a second, the same grid and geometry programs) and `hd_out.v` turns it into standard
+720p60 (1280 × 720, CEA VIC 4, 1650 × 750 clocks) at the same 74.25 MHz pixel clock:
+
+```mermaid
+flowchart LR
+    C["composition<br/>1920 x 1080 at 30 Hz"] -->|"3 x 3 px to 2 x 2,<br/>dither, RGB565"| S["store<br/>640-word line RAM"]
+    S -->|"chunks of 128 words"| M[("SDRAM<br/>frame A / B")]
+    M -->|"chunks of 128 words"| R["replay<br/>ring of 8 chunks"]
+    R --> P["720p60 timing<br/>two output frames per content frame"]
+```
+
+- **Scaling**: each 3 × 3 pixels become 2 × 2. The first of every three pixels (and lines) is taken as it is and
+  the other two are averaged.
+- **Store**: two RGB565 pixels a word with a 2 × 2 ordered dither, 640 words a line, into one of two frame buffers.
+- **Replay**: the other buffer is shown twice, so both output frames are identical. A ring of 8 chunks is filled
+  ahead of the output.
+- The buffers swap at each content frame, so the picture is shown 33 ms later than on the HDMI build. The brain's
+  720p build leads beat-locked events by an extra 30 ms to compensate.
+- **Priority**: the chunks use the clocks the other clients leave free. A chunk becomes urgent, ahead of everything
+  else, when the output has fewer than 2 whole chunks left or a chunk to store is about to be overwritten.
+- The picture is black until a whole frame has been stored, and whenever the SDRAM is unavailable. The output
+  timing keeps running, so the display keeps its lock.
+- Status 0x9F `[15:8]` counts output lines that were short and chunks not stored in time, per content frame. Both
+  should stay 0.
 
 ## LCD output
 

@@ -1,4 +1,4 @@
-"""Model of src/attractor.v's fixed-point maps (argument 2: family 0 de Jong, 1 Clifford, 2 IFS, 3 IFS + sine, 4 mandala): lists the cells of the points that should be
+"""Model of src/attractor.v's fixed-point maps (argument 2: family 0 de Jong, 1 Clifford, 2 IFS, 3 IFS + sine, 4 and 7 mandala, 5 flame, 6 flame with one swirl): lists the cells of the points that should be
 deposited (rows < wb_done or > rd_row + 8, as tb_attr.v sets them) and compares with attr_out.txt."""
 import math
 import os
@@ -59,8 +59,8 @@ def cell(v, s, half):
 x, y = 0x0CCD, 0x0666
 lfsr = 0xACE1
 expect = []
-NDEP = 1000 if FAM == 4 else 2000
-# mandala (family 4): k = 1 + n m, n = 3 + a[4:2], m = a[7:5] / c[7:5] signed; phases after the first tick
+NDEP = 1000 if FAM in (4, 7) else 2000
+# mandala (families 4, 7): k = 1 + n m, n = 3 + a[4:2], m = a[7:5] / c[7:5] signed; phases after the first tick
 MN = 3 + ((PA & 0xFF) >> 2 & 7)
 M1 = ((PA & 0xFF) >> 5) - (8 if PA & 0x80 else 0)
 M2 = ((PC & 0xFF) >> 5) - (8 if PC & 0x80 else 0)
@@ -87,7 +87,7 @@ while len(expect) < NDEP:
         c2 = tsin(phase5(PB, y) + 0x4000)
         x, y = (half(s1) + p7(PC, c1) + j) & 0xFFFF, (half(s2) + p7(PD, c2) - j) & 0xFFFF
         lfsr = step(lfsr)
-    elif FAM == 4:
+    elif FAM in (4, 7):
         th1 = (((K1 * s16(mt)) & 0xFFFF) + MPH1) & 0xFFFF
         th2 = (((K2 * s16(mt)) & 0xFFFF) + MPH2) & 0xFFFF
         s1, c1 = tsin(mt), tsin(mt + 0x4000)
@@ -110,8 +110,15 @@ while len(expect) < NDEP:
         kr, ki = k75(PC if k else PA), k75(PD if k else PB)
         nx = (p7(kr, x) - p7(ki, y) + (0xD000 if k else 0x3000)) & 0xFFFF
         ny = (p7(ki, x) + p7(kr, y)) & 0xFFFF
+        if FAM in (5, 6):
+            nx = (nx + (0xF000 if k else 0x1000)) & 0xFFFF   # (-/+ 1)
         lfsr = step(lfsr)
         x, y = (tsin(nx), tsin(ny)) if FAM == 3 else (nx, ny)
+        if FAM == 5 or (FAM == 6 and not k):                 # the swirl
+            ph = (2 * (p7(s16(x) >> 8, x) - p7(~(s16(y) >> 8), y))) & 0xFFFF
+            s, c = s16(tsin(ph)) >> 7, s16(tsin(ph + 0x4000)) >> 7
+            lfsr = step(lfsr); lfsr = step(lfsr)
+            x, y = (p7(s, x) - p7(c, y)) & 0xFFFF, (p7(c, x) + p7(s, y)) & 0xFFFF
     col, row = cell(x, SX, GW // 2) & 0x3FF, cell(y, SY, GH // 2) & 0x3FF
     if col >= GW:
         row = 511                                       # (off screen: skipped)

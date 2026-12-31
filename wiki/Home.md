@@ -7,7 +7,7 @@
 nanovision turns a Sipeed **Tang Nano 20K** FPGA board into an audio-reactive music visualiser that never settles.
 The FPGA grows pictures from cellular automata, strange attractors and noise fields and reshapes every frame with a
 small geometry engine; the board's BL616 microcontroller runs the "brain" that listens to the music and steers it.
-Output goes to an HDMI display (1080p30) or a Sipeed 5" 800x480 LCD.
+Output goes to an HDMI display (1080p30 or 720p60) or a Sipeed 5" 800x480 LCD.
 
 ## Start here
 

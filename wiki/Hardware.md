@@ -6,13 +6,13 @@
 |---|---|
 | Sipeed **Tang Nano 20K** | GW2AR-LV18QN88C8/I7 FPGA, 64 Mbit in-package SDRAM, 27 MHz oscillator, BL616 USB debugger / microcontroller |
 | **PCM1808** ADC module | the common blue/purple breakout with a 3.5 mm jack; stereo, 24-bit |
-| a display | **HDMI** monitor or TV (1080p30 input), **or** the Sipeed **5" 800x480 RGB LCD** on the board's 40-pin LCD connector |
+| a display | **HDMI** monitor or TV (1080p30 or 720p60 input), **or** the Sipeed **5" 800x480 RGB LCD** on the board's 40-pin LCD connector |
 | USB charger | not a computer's USB port (see below); plugs into the board's own USB-C port or into the optional socket below |
 | power-only USB-C socket (optional) | a breakout with 5.1 kΩ CC resistors, plus a Schottky diode, for an enclosed unit (see below) |
 | hookup wire | about 9 wires; keep the clock wires short |
 | line-level music source | the line or headphone output of a player, mixer or AV receiver |
 
-The HDMI and LCD builds use the same board and the same ADC wiring. Only the bitstream and the brain image differ
+All builds use the same board and the same ADC wiring. Only the bitstream and the brain image differ
 (see [Building](Building.md)).
 
 ## Audio ADC (PCM1808)
@@ -56,6 +56,8 @@ are 3V3 and GND. The silkscreen prints the FPGA pin number beside each header pi
 
 - **HDMI build**: any display that accepts 1920x1080 at 30 Hz. The signal is standard CEA-861 timing with an AVI
   InfoFrame, sent through the board's HDMI socket.
+- **720p build**: any display that accepts 1280x720 at 60 Hz, which includes the many monitors that refuse 1080p at
+  30 Hz (TVs and projectors usually take both). The picture is the HDMI build's, scaled down.
 - **LCD build**: the Sipeed 5" 800x480 RGB panel, plugged into the board's 40-pin FPC connector. The picture is computed at 400 x 240 and shown as 2 x 2-pixel cells at about 60 Hz.
   The FPGA switches the backlight on through pin 49.
 

@@ -260,18 +260,18 @@ frn:    ADDI r11, r11, 1
         ST 10, r1               ; (m10: cx^2, the vignette's)
         ; the vignette about the centre: DS = V (2 cx - 1), DDS = -512 V (x the amount); S0 per line
         IN r1, P14
-        MUL r1, r1, r15, 8
+        MUL r1, r1, r15, 0      ; (V a x 256: whole V a would darken in steps)
         LD r2, 2
         SHL r2, r2, 1
         ADDI r2, r2, -1
-        MUL r2, r2, r1, 0
+        MUL r2, r2, r1, 8
         ST 8, r2
-        LDI r2, -512
+        LDI r2, -2
         MUL r2, r2, r1, 0
         ST 9, r2
         IN r1, P14
-        MUL r1, r1, r15, 8
-        ST 5, r1                ; (m5: V a -- 2 n is done with)
+        MUL r1, r1, r15, 0      ; (V a x 256: whole V a would darken in steps)
+        ST 5, r1                ; (m5: V a x 256 -- 2 n is done with)
         LDI r1, 244             ; (244 .. 250: the pieces' mirrors by line (x 7), below -- the mode's)
         OUT TP, r1
         OUT TW, r0
@@ -527,7 +527,7 @@ line:   IN r1, Y                ; the vignette: 256 - V a ((x - cx)^2 + dy^2) / 
         LD r3, 10
         ADD r2, r2, r3
         LD r4, 5
-        MUL r2, r2, r4, 16
+        MUL r2, r2, r4, 24
         LDI r3, 256
         SUB r2, r3, r2
         OUT S0, r2

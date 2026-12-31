@@ -15,19 +15,20 @@ Assembly: one instruction per line, `;` comments, `label:` lines, operands separ
 Numbers: decimal, 0x.., negative. Registers r0 .. r15.
 Mode constants: W, H (the picture in pixels), GW, GH (in cells, W/4 x H/4) and arithmetic on them
 (+ - * // << >> and brackets, no spaces needed): LDI r1, W*128   ADDI r2, r2, -GH. They are 1080p
-unless NV_VIDEO=lcd (800x480) is in the environment, or set_mode() is called before assembling.
+unless NV_VIDEO=lcd (800x480) is in the environment, or set_mode() is called before assembling (NV_VIDEO=hd720: the 720p
+build, composed as the HDMI build's 1920 x 1080).
 """
 import ast
 import os
 import re
 
-MODES = {"hdmi": (1920, 1080), "lcd": (800, 480)}
+MODES = {"hdmi": (1920, 1080), "lcd": (800, 480), "hd720": (1920, 1080)}   # (hd720: composed as hdmi, scaled on output)
 SYMS = {}
 
 
 def set_mode(name):
     """The video mode the constants W, H, GW, GH stand for (hdmi: 1920 x 1080 in 4 x 4-pixel cells, lcd: 800 x 480
-    in 2 x 2 -- the RTL's `define CELL2). CELL (pixels a cell, a grid row's
+    in 2 x 2 -- the RTL's `define CELL2; hd720 as hdmi). CELL (pixels a cell, a grid row's
     lines) and CL2 (its log2) are constants too: SHR rY, rY, CL2 turns a line into its row."""
     w, h = MODES[name]
     c = 2 if name == "lcd" else 4

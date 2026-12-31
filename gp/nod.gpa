@@ -34,6 +34,7 @@ frame:  LDI r14, 3
         LDI r2, 255
         AND r1, r1, r2
         LD r9, 2
+        OR r8, r9, r9
         ST 2, r1                ; (m2: the phase last frame)
         SUB r13, r1, r9         ; the phase's step this frame (the tempo) ...
         LDI r12, 0
@@ -41,6 +42,16 @@ frame:  LDI r14, 3
         ADDI r13, r13, 256      ; (across a wrap)
 nd1:    LD r14, 4
         SHL r15, r13, 4
+        IN r9, P15
+        BNE r9, r12, nd0        ; (unseen: a fresh 8 at the tempo's own length -- the place in it and the tempo are
+        ST 1, r12               ;  whatever the program before left; kept, they would jump at the first wrap)
+        OR r14, r15, r15
+        LDI r9, 304
+        LDI r10, 0
+        BLT r15, r9, ndf
+        LDI r10, 1
+ndf:    ST 3, r10
+nd0:    OR r9, r8, r8           ; (the beat's wrap, below: this frame's phase against the last one's)
         SUB r15, r15, r14
         SAR r15, r15, 3
         ADD r14, r14, r15

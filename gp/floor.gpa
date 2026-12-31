@@ -28,21 +28,20 @@ frame:  LDI r14, 3
         ST 14, r14              ; m14: the column scale handed to the column program (x 65536): 1
         LDI r14, 0
         ST 15, r14              ; m15: the column shift (px x 256): 0 -- set per line by programs that move columns
-        IN r5, P2
+        IN r2, P2
+        SHL r2, r2, 8
+        SAR r2, r2, 8
+        LD r1, 2
+        LDI r5, 2*GH            ; (2 GH: the mirrored repeat's period)
         SHL r5, r5, 8
-        SAR r5, r5, 8
-        LD r8, 2                ; m2: the camera (rows x 256)
-        ADD r8, r8, r5
-        LDI r9, 2*GH             ; (2 GH: the mirrored repeat's period)
-        SHL r9, r9, 8
-        LDI r10, 0
-fv1:    BGE r8, r10, fv2
-        ADD r8, r8, r9
-        JMP fv1
-fv2:    BLT r8, r9, fdone
-        SUB r8, r8, r9
-        JMP fv2
-fdone:  ST 2, r8
+        LD r6, 1
+.use drift
+        ST 2, r1                ; m2: the camera as shown (rows x 256)
+        ST 1, r3                ; m1: the amount last frame
+        LDI r2, 1
+        MAX r3, r3, r2
+        DIV r1, r1, r3, 8
+        ST 0, r1                ; m0: the camera before the amount's blend
         END
 row:    IN r2, Y            ; (line mode: d per line)
         SHR r1, r2, CL2         ; (the line's own row: the sky)
@@ -55,7 +54,7 @@ row:    IN r2, Y            ; (line mode: d per line)
         CALL zq
         LDI r6, GH//2
         MUL r5, r5, r6, 0       ; the row: the camera + z GH/2 (z = 1 at the farther edge: the picture's own scale)
-        LD r10, 2
+        LD r10, 0
         ADD r10, r10, r5
         JMP frow
 fnoc:   IN r4, P5
@@ -63,7 +62,7 @@ fnoc:   IN r4, P5
         BLT r2, r4, frow        ; sky: the plain row
         IN r5, P1
         DIV r5, r5, r2, 8       ; z (rows x 256)
-        LD r10, 2
+        LD r10, 0
         ADD r10, r10, r5        ; the floor's row: the camera + z
 frow:   LDI r11, 0
         LDI r13, 0

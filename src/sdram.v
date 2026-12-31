@@ -66,81 +66,22 @@ module sdram #(
     reg  [3:0]  cmd = C_NOP;
     reg  [10:0] sd_a = 11'd0;
     reg  [1:0]  sd_ba = 2'd0;
-    assign O_sdram_cke = 1'b1;
     reg  [3:0]  dqm_r = 4'd0;            // DQM: write byte masks (reads unmasked)
-    // Inverted clock at the pin, from an output DDR register (low while clk is high, high while
-    // it is low): keeps the inversion out of the fabric clock network, so the falling-edge
-    // capture below uses clk's own falling edge and timing analysis sees the real relationship.
-`ifdef NO_GOWIN_PRIMS
-    assign O_sdram_clk = ~clk_o;
-`else
-    ODDR u_clk_oddr (.D0(1'b0), .D1(1'b1), .TX(1'b0), .CLK(clk_o), .Q0(O_sdram_clk), .Q1());
-`endif
-
     reg  [31:0] dq_out = 32'd0;
     reg         dq_oe = 1'b0;
-
-    // ---------------------------------------------------------------- the pins: every output from an ODDR
-    // Plain output registers would leave the write data and its enable in the fabric (their pins' I/O cells hold the
-    // IDDRs), so the write timing -- and with it the calibration's passing clock phases -- would move from one build
-    // to the next. Each output leaves through an ODDR in its pin's I/O cell (the data pins' enables through its tristate
-    // output), the same in every build. An ODDR delays by OD = 2 clocks, every pin alike: commands, addresses and
-    // write data stay aligned; reads come back OD clocks later (lat_oh below).
-    localparam OD = 2;
-    wire [31:0] dq_i;                                      // (the pins as inputs, to the IDDRs)
-`ifdef NO_GOWIN_PRIMS
-    reg  [3:0]  cmd_1 = C_NOP, cmd_2 = C_NOP, dqm_1 = 4'd0, dqm_2 = 4'd0;   // (the ODDRs' behaviour, Gowin prim_sim.v)
-    reg  [10:0] a_1 = 11'd0, a_2 = 11'd0;
-    reg  [1:0]  ba_1 = 2'd0, ba_2 = 2'd0;
-    reg  [31:0] dq_1 = 32'd0, dq_2 = 32'd0;
-    reg         oe_1 = 1'b0, oe_2 = 1'b0;
-    always @(posedge clk) begin
-        {cmd_2, cmd_1} <= {cmd_1, cmd}; {dqm_2, dqm_1} <= {dqm_1, dqm_r}; {a_2, a_1} <= {a_1, sd_a};
-        {ba_2, ba_1} <= {ba_1, sd_ba}; {dq_2, dq_1} <= {dq_1, dq_out}; {oe_2, oe_1} <= {oe_1, dq_oe};
-    end
-    assign {O_sdram_cs_n, O_sdram_ras_n, O_sdram_cas_n, O_sdram_wen_n} = cmd_2;
-    assign O_sdram_dqm = dqm_2, O_sdram_addr = a_2, O_sdram_ba = ba_2;
-    assign IO_sdram_dq = oe_2 ? dq_2 : 32'bz;
-    assign dq_i = IO_sdram_dq;
-`else
-    wire [20:0] o_d = {cmd, dqm_r, sd_a, sd_ba};
-    wire [20:0] o_q;
-    assign {O_sdram_cs_n, O_sdram_ras_n, O_sdram_cas_n, O_sdram_wen_n, O_sdram_dqm, O_sdram_addr, O_sdram_ba} = o_q;
-    genvar oi;
-    generate for (oi = 0; oi < 21; oi = oi + 1) begin : g_oc
-        ODDR u_od (.D0(o_d[oi]), .D1(o_d[oi]), .TX(1'b0), .CLK(clk), .Q0(o_q[oi]), .Q1());
-    end endgenerate
-    wire [31:0] dq_o, dq_t;
-    generate for (oi = 0; oi < 32; oi = oi + 1) begin : g_dqo
-        ODDR u_od (.D0(dq_out[oi]), .D1(dq_out[oi]), .TX(!dq_oe), .CLK(clk), .Q0(dq_o[oi]), .Q1(dq_t[oi]));
-        IOBUF u_io (.O(dq_i[oi]), .IO(IO_sdram_dq[oi]), .I(dq_o[oi]), .OEN(dq_t[oi]));
-    end endgenerate
-`endif
-
-    // ---------------------------------------------------------------- read capture
-    // Both edges are captured in the I/O cells (IDDR), so the read window is the same in every
-    // build (fabric capture registers moved it by a whole clock between placements):
-    //   dq_fall_r: sampled on the falling edge, handed over at the next rising edge
-    //   dq_rise:   sampled on a rising edge, handed over one clock later
-    wire [31:0] dq_fall_r, dq_rise;
-`ifdef NO_GOWIN_PRIMS
-    reg [31:0] f_s, f_r, r_s, r_r;               // the IDDR's behaviour (Gowin prim_sim.v)
-    always @(negedge clk) f_s <= dq_i;
-    always @(posedge clk) begin f_r <= f_s; r_s <= dq_i; r_r <= r_s; end
-    assign dq_fall_r = f_r, dq_rise = r_r;
-`else
-    genvar di;
-    generate for (di = 0; di < 32; di = di + 1) begin : g_dq
-        IDDR u_dd (.D(dq_i[di]), .CLK(clk), .Q0(dq_rise[di]), .Q1(dq_fall_r[di]));
-    end endgenerate
-`endif
+    localparam OD = 2;                   // (the ODDRs' delay, clocks: sdram_pins)
+    sdram_pins u_pins (
+        .clk(clk), .clk_o(clk_o), .cmd(cmd), .sd_a(sd_a), .sd_ba(sd_ba), .dqm_r(dqm_r), .dq_out(dq_out), .dq_oe(dq_oe),
+        .rise(rd_sel[2]), .rd_data(rd_data),
+        .O_sdram_clk(O_sdram_clk), .O_sdram_cke(O_sdram_cke), .O_sdram_cs_n(O_sdram_cs_n), .O_sdram_ras_n(O_sdram_ras_n),
+        .O_sdram_cas_n(O_sdram_cas_n), .O_sdram_wen_n(O_sdram_wen_n), .O_sdram_dqm(O_sdram_dqm), .O_sdram_addr(O_sdram_addr),
+        .O_sdram_ba(O_sdram_ba), .IO_sdram_dq(IO_sdram_dq));
     reg [11:0] rd_pipe = 12'd0;            // rd_pipe[k]: a READ was issued k+1 clocks ago
     // read latency as a registered one-hot (rd_sel changes rarely; keeps the adder and the variable
     // index -- which synthesis turned into a LUT RAM -- out of the read-valid path)
     reg  [11:0] lat_oh = 12'd0;
     always @(posedge clk) lat_oh <= (CL == 3 ? 12'd8 : 12'd4) << (rd_sel[1:0] + OD);   // (latency OD + CL + 1 .. OD + CL + 4)
     assign rd_valid = |(rd_pipe & lat_oh);
-    assign rd_data  = rd_sel[2] ? dq_rise : dq_fall_r;
 
     // ---------------------------------------------------------------- state
     reg  [3:0]  open = 4'd0;
@@ -290,4 +231,94 @@ module sdram #(
             open <= 4'd0; ref_due <= 1'b0;
         end
     end
+endmodule
+
+// The SDRAM's pins: every output from an ODDR, the reads into IDDRs (below), the same in every build.
+module sdram_pins (
+    input  wire        clk,
+    input  wire        clk_o,
+    input  wire [3:0]  cmd,              // {cs_n, ras_n, cas_n, we_n}
+    input  wire [10:0] sd_a,
+    input  wire [1:0]  sd_ba,
+    input  wire [3:0]  dqm_r,            // write byte masks (reads unmasked)
+    input  wire [31:0] dq_out,
+    input  wire        dq_oe,
+    input  wire        rise,             // which capture
+    output wire [31:0] rd_data,
+    output wire        O_sdram_clk,
+    output wire        O_sdram_cke,
+    output wire        O_sdram_cs_n,
+    output wire        O_sdram_ras_n,
+    output wire        O_sdram_cas_n,
+    output wire        O_sdram_wen_n,
+    output wire [3:0]  O_sdram_dqm,
+    output wire [10:0] O_sdram_addr,
+    output wire [1:0]  O_sdram_ba,
+    inout  wire [31:0] IO_sdram_dq
+);
+    localparam [3:0] C_NOP = 4'b0111;
+    assign O_sdram_cke = 1'b1;
+    // Inverted clock at the pin, from an output DDR register (low while clk is high, high while
+    // it is low): keeps the inversion out of the fabric clock network, so the falling-edge
+    // capture below uses clk's own falling edge and timing analysis sees the real relationship.
+`ifdef NO_GOWIN_PRIMS
+    assign O_sdram_clk = ~clk_o;
+`else
+    ODDR u_clk_oddr (.D0(1'b0), .D1(1'b1), .TX(1'b0), .CLK(clk_o), .Q0(O_sdram_clk), .Q1());
+`endif
+
+    // ---------------------------------------------------------------- the pins: every output from an ODDR
+    // Plain output registers would leave the write data and its enable in the fabric (their pins' I/O cells hold the
+    // IDDRs), so the write timing -- and with it the calibration's passing clock phases -- would move from one build
+    // to the next. Each output leaves through an ODDR in its pin's I/O cell (the data pins' enables through its tristate
+    // output), the same in every build. An ODDR delays by OD = 2 clocks, every pin alike: commands, addresses and
+    // write data stay aligned; reads come back OD clocks later (lat_oh below).
+    wire [31:0] dq_i;                                      // (the pins as inputs, to the IDDRs)
+`ifdef NO_GOWIN_PRIMS
+    reg  [3:0]  cmd_1 = C_NOP, cmd_2 = C_NOP, dqm_1 = 4'd0, dqm_2 = 4'd0;   // (the ODDRs' behaviour, Gowin prim_sim.v)
+    reg  [10:0] a_1 = 11'd0, a_2 = 11'd0;
+    reg  [1:0]  ba_1 = 2'd0, ba_2 = 2'd0;
+    reg  [31:0] dq_1 = 32'd0, dq_2 = 32'd0;
+    reg         oe_1 = 1'b0, oe_2 = 1'b0;
+    always @(posedge clk) begin
+        {cmd_2, cmd_1} <= {cmd_1, cmd}; {dqm_2, dqm_1} <= {dqm_1, dqm_r}; {a_2, a_1} <= {a_1, sd_a};
+        {ba_2, ba_1} <= {ba_1, sd_ba}; {dq_2, dq_1} <= {dq_1, dq_out}; {oe_2, oe_1} <= {oe_1, dq_oe};
+    end
+    assign {O_sdram_cs_n, O_sdram_ras_n, O_sdram_cas_n, O_sdram_wen_n} = cmd_2;
+    assign O_sdram_dqm = dqm_2, O_sdram_addr = a_2, O_sdram_ba = ba_2;
+    assign IO_sdram_dq = oe_2 ? dq_2 : 32'bz;
+    assign dq_i = IO_sdram_dq;
+`else
+    wire [20:0] o_d = {cmd, dqm_r, sd_a, sd_ba};
+    wire [20:0] o_q;
+    assign {O_sdram_cs_n, O_sdram_ras_n, O_sdram_cas_n, O_sdram_wen_n, O_sdram_dqm, O_sdram_addr, O_sdram_ba} = o_q;
+    genvar oi;
+    generate for (oi = 0; oi < 21; oi = oi + 1) begin : g_oc
+        ODDR u_od (.D0(o_d[oi]), .D1(o_d[oi]), .TX(1'b0), .CLK(clk), .Q0(o_q[oi]), .Q1());
+    end endgenerate
+    wire [31:0] dq_o, dq_t;
+    generate for (oi = 0; oi < 32; oi = oi + 1) begin : g_dqo
+        ODDR u_od (.D0(dq_out[oi]), .D1(dq_out[oi]), .TX(!dq_oe), .CLK(clk), .Q0(dq_o[oi]), .Q1(dq_t[oi]));
+        IOBUF u_io (.O(dq_i[oi]), .IO(IO_sdram_dq[oi]), .I(dq_o[oi]), .OEN(dq_t[oi]));
+    end endgenerate
+`endif
+
+    // ---------------------------------------------------------------- read capture
+    // Both edges are captured in the I/O cells (IDDR), so the read window is the same in every
+    // build (fabric capture registers moved it by a whole clock between placements):
+    //   dq_fall_r: sampled on the falling edge, handed over at the next rising edge
+    //   dq_rise:   sampled on a rising edge, handed over one clock later
+    wire [31:0] dq_fall_r, dq_rise;
+`ifdef NO_GOWIN_PRIMS
+    reg [31:0] f_s, f_r, r_s, r_r;               // the IDDR's behaviour (Gowin prim_sim.v)
+    always @(negedge clk) f_s <= dq_i;
+    always @(posedge clk) begin f_r <= f_s; r_s <= dq_i; r_r <= r_s; end
+    assign dq_fall_r = f_r, dq_rise = r_r;
+`else
+    genvar di;
+    generate for (di = 0; di < 32; di = di + 1) begin : g_dq
+        IDDR u_dd (.D(dq_i[di]), .CLK(clk), .Q0(dq_rise[di]), .Q1(dq_fall_r[di]));
+    end endgenerate
+`endif
+    assign rd_data = rise ? dq_rise : dq_fall_r;
 endmodule

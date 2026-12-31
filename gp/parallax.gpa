@@ -29,8 +29,28 @@ frame:  LDI r14, 3
         ADDI r3, r3, 256
         MUL r2, r2, r3, 8       ; (the beat pushes)
         LD r1, 0
+        LD r7, 2                ; m2: q, how much of the bands' shift shows: 1 (x 16384) until the amount falls, then
+        IN r3, P15              ;  shrinking (or growing back) with it -- each band goes home by its own shortest way
+        LD r6, 1
+        ST 1, r3                ; m1: the amount last frame
+        LDI r8, 16384
+        LDI r9, 0
+        BNE r3, r9, pq1
+        LDI r1, 0               ; (gone: home)
+        OR r7, r8, r8
+        JMP pq3
+pq1:    BLT r3, r6, pq2
+        BGE r7, r8, pq3
+pq2:    MAX r6, r6, r9
+        BEQ r6, r9, pq3
+        DIV r4, r3, r6, 14
+        MUL r7, r7, r4, 14
+        MIN r7, r7, r8
+pq3:    ST 2, r7
+        BLT r7, r8, pw0         ; (the scroll holds while they do)
+        MUL r2, r2, r3, 8       ; (its speed x the amount)
         ADD r1, r1, r2
-        IN r4, P0
+pw0:    IN r4, P0
         LDI r5, 2*W
         SHL r5, r5, 8
         MUL r5, r5, r4, 0       ; 2 x 1920 x 256 x K
@@ -65,29 +85,32 @@ line:   IN r1, Y
         LD r4, 0
         DIV r13, r4, r2, 0
         MUL r13, r13, r3, 0     ; scroll / K x (i + 1) (exact at the wrap)
-        SUB r6, r5, r12
-        LDI r7, W//2
-        MUL r6, r6, r7, 8
-        ADD r13, r13, r6        ; zoomed about the centre
+        LDI r8, W
+        SHL r8, r8, 8
+        SHL r10, r8, 1          ; one mirrored period (2 x W x 256)
+        DIV r7, r13, r10, 0
+        MUL r7, r7, r10, 0
+        SUB r13, r13, r7
+        BLT r13, r8, pm1
+        SUB r13, r13, r10       ; the band's shift in [-W, W) ...
+pm1:    LD r7, 2
+        MUL r13, r13, r7, 14    ; ... x q (home by the shortest way as the effect goes)
         IN r9, P15              ; the columns, blended by the amount, to the column program
         SUB r4, r12, r5
         MUL r4, r4, r9, 8
-        ADD r4, r4, r5
-        ST 14, r4
-        MUL r4, r13, r9, 8
-        LDI r6, 2*W
-        SHL r6, r6, 8           ; one mirrored period (2 x W x 256): the shift handed over is reduced into
-        DIV r7, r4, r6, 0       ;  [-W, W) -- the engine wraps a column only once a pixel (and mirror
-        MUL r7, r7, r6, 0       ;  reflects a shifted one only once), so a start many periods out (the
-        SUB r4, r4, r7          ;  scroll x (i + 1), the zoom) would clamp to the edge: the bands would turn into
-        LDI r7, 0               ;  smeared lines one by one as the scroll grows
-        BGE r4, r7, pmod
-        ADD r4, r4, r6
-pmod:   LDI r7, W
-        SHL r7, r7, 8
-        BLT r4, r7, pm2
-        SUB r4, r4, r6
-pm2:    ST 15, r4
+        ADD r12, r4, r5
+        ST 14, r12
+        LDI r7, W//2
+        MUL r4, r4, r7, 8
+        SUB r13, r13, r4        ; zoomed about the centre
+        LDI r7, 0
+        SUB r7, r7, r8          ; the shift handed over in [-W, W): the engine wraps a column only once a pixel (and
+pm2:    BGE r13, r7, pm3        ;  mirror reflects a shifted one only once): periods out it would clamp to the edge
+        ADD r13, r13, r10       ;  (the zoom alone reaches some periods to the left)
+        JMP pm2
+pm3:    BLT r13, r8, pm4
+        SUB r13, r13, r10
+pm4:    ST 15, r13
         LDI r5, 256
         IN r6, P2
         SUB r6, r5, r6          ; the far band's light

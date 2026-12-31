@@ -35,7 +35,7 @@ static uint32_t rnd(attr_search_t *s) {             // xorshift32 (its own: drif
 }
 
 static void start(attr_search_t *s) {
-    int fam = (int)(s->k & 3);
+    int fam = (int)(s->k % AS_NFAM);
     s->k++;
     int n = s->nlib[fam];
     if (n && (rnd(s) & 1)) {
@@ -122,13 +122,22 @@ void attr_search_run(attr_search_t *s, int steps) {
                 y = ((uint32_t)asr(s16(s2), 1) + q2 - (uint32_t)jit) & 0xFFFF;
             }
             lfsr = ((lfsr << 1) & 0xFFFF) | (((lfsr >> 15) ^ (lfsr >> 13) ^ (lfsr >> 12) ^ (lfsr >> 10)) & 1);
-        } else {                                     // IFS (+ sine fold)
+        } else {                                     // IFS (+ sine fold; 4, 5: flames)
             int ks = (int)(lfsr & 1);
             int kr = s8(k75(ks ? c : a)), ki = s8(k75(ks ? d : b));
-            uint32_t nx = (uint32_t)(asr(kr * sx, 7) - asr(ki * sy, 7) + (ks ? 0xD000 : 0x3000)) & 0xFFFF;
+            uint32_t nx = (uint32_t)(asr(kr * sx, 7) - asr(ki * sy, 7) + (fam > 3 ? (ks ? 0xC000 : 0x4000) : (ks ? 0xD000 : 0x3000))) & 0xFFFF;
             uint32_t ny = (uint32_t)(asr(ki * sx, 7) + asr(kr * sy, 7)) & 0xFFFF;
             lfsr = ((lfsr << 1) & 0xFFFF) | (((lfsr >> 15) ^ (lfsr >> 13) ^ (lfsr >> 12) ^ (lfsr >> 10)) & 1);
             if (fam == 3) { x = tsin(nx); y = tsin(ny); } else { x = nx; y = ny; }
+            if (fam == 4 || (fam == 5 && !ks)) {     // the swirl: turned by its r^2
+                sx = s16(x); sy = s16(y);
+                uint32_t ph = 2u * (uint32_t)(asr(asr(sx, 8) * sx, 7) - asr(~asr(sy, 8) * sy, 7));
+                int s1 = asr(s16(tsin(ph & 0xFFFF)), 7), c1 = asr(s16(tsin((ph + 0x4000) & 0xFFFF)), 7);
+                x = (uint32_t)(asr(s1 * sx, 7) - asr(c1 * sy, 7)) & 0xFFFF;
+                y = (uint32_t)(asr(c1 * sx, 7) + asr(s1 * sy, 7)) & 0xFFFF;
+                for (int j = 0; j < 2; j++)
+                    lfsr = ((lfsr << 1) & 0xFFFF) | (((lfsr >> 15) ^ (lfsr >> 13) ^ (lfsr >> 12) ^ (lfsr >> 10)) & 1);
+            }
         }
         s->i++;
         if (s->i <= WARM) continue;

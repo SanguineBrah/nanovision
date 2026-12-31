@@ -114,14 +114,14 @@ The audio clocks come from `clk_pix` by division: SCKI = /6 (12.375 MHz), BCK = 
 
 ## Rates and resolutions
 
-| | HDMI build (default) | LCD build (`lcd`) |
-|---|---|---|
-| Output | 1920 × 1080, 30 Hz (CEA VIC 34) | 800 × 480 panel, ~60 Hz refresh |
-| Composition frame | 2200 × 1125 clocks = 30.0 Hz | 3960 × 625 clocks = 30.0 Hz |
-| Cell size | 4 × 4 pixels | 2 × 2 pixels |
-| Simulation grid (CA, feedback, noise field) | **480 × 270 cells** | **400 × 240 cells** |
-| Grid row on screen for | 4 lines (8 800 clocks) | 2 lines (7 920 clocks) |
-| Picture layer (noise field input) | 240 × 135 blocks of 8 × 8 px | 200 × 120 blocks of 4 × 4 px |
+| | HDMI build (default) | 720p build (`hd720`) | LCD build (`lcd`) |
+|---|---|---|---|
+| Output | 1920 × 1080, 30 Hz (CEA VIC 34) | 1280 × 720, 60 Hz (CEA VIC 4) | 800 × 480 panel, ~60 Hz refresh |
+| Composition frame | 2200 × 1125 clocks = 30.0 Hz | as HDMI | 3960 × 625 clocks = 30.0 Hz |
+| Cell size | 4 × 4 pixels | as HDMI (before scaling) | 2 × 2 pixels |
+| Simulation grid (CA, feedback, noise field) | **480 × 270 cells** | as HDMI | **400 × 240 cells** |
+| Grid row on screen for | 4 lines (8 800 clocks) | as HDMI | 2 lines (7 920 clocks) |
+| Picture layer (noise field input) | 240 × 135 blocks of 8 × 8 px | as HDMI | 200 × 120 blocks of 4 × 4 px |
 
 Everything that evolves (the CA generation, the feedback pass, the noise field, the attractor's
 points, the governors and the brain) steps **once per composition frame: 30 times a second**. The
@@ -131,7 +131,10 @@ The simulation runs at cell resolution. The cells become pixels only at the very
 buffer holds one value per cell, the geometry engine picks a cell column per output pixel, and the
 smoothing stage interpolates between cells. On the LCD the content frame is composed at 30 Hz and
 stored in SDRAM. The panel then shows each stored frame twice from its own timing (see
-[Video-Pipeline](Video-Pipeline.md#lcd-output)).
+[Video-Pipeline](Video-Pipeline.md#lcd-output)). The 720p build composes the HDMI build's full
+1920 × 1080 picture, scales it to 1280 × 720 and shows it in the same way (see
+[720p output](Video-Pipeline.md#720p-output)). Wherever these pages describe the HDMI build's grid,
+timing or programs, they apply to the 720p build too.
 
 ## The register link
 

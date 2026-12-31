@@ -164,7 +164,7 @@ The attractor runs only while feedback is on (deposits need the stored frame).
 
 ### Families
 
-Register 89 `[1:0]` and register 85 `[4]` select the family (85 `[4]` set gives the mandala).
+Register 89 `[1:0]` and register 85 `[4]` select the family: the family number is {85 `[4]`, 89 `[1:0]`}.
 
 ![The mandala family](images/shots/mandala.jpg)
 
@@ -178,7 +178,9 @@ Points outside are skipped, not clipped.
 | 1 Clifford | x' = sin(a y) + c cos(a x), y' = sin(b x) + d cos(b y), drawn at half scale | denser flowing ribbons |
 | 2 IFS | chaos game of z' = A z + 3/4 or z' = B z − 3/4, A = 0.75(a + ib)/128, B = 0.75(c + id)/128 | dragons, Lévy curves, spirals, dendrites |
 | 3 IFS + sine fold | as 2, then x, y → sin(πx/2), sin(πy/2), drawn at twice the scale | folded, cushioned versions of 2 |
-| 4 mandala | dots on z(t) = g(e^{it} + r1 e^{i(k1 t + p1)} + r2 e^{i(k2 t + p2)}) | dotted rosettes, like spirograph or epicycle drawings |
+| 4, 7 mandala | dots on z(t) = g(e^{it} + r1 e^{i(k1 t + p1)} + r2 e^{i(k2 t + p2)}) | dotted rosettes, like spirograph or epicycle drawings |
+| 5 flame | as 2 with offsets ±1, each result then turned by its own radius (the *swirl*): x' = x sin t − y cos t, y' = x cos t + y sin t, t = π r²/2 | galaxy-like whorls, folded veils |
+| 6 flame, one swirl | as 5, with the swirl after the first map only | thin nested curls |
 
 **Mandala**: n-fold rotational symmetry with n = 3 + *a*[4:2] (3..10). k1 = 1 + n·m1 and
 k2 = 1 + n·m2, with m1 = *a*[7:5] and m2 = *c*[7:5] (signed); r1 = *b*/128, r2 = *d*/128. The two
@@ -188,6 +190,11 @@ stays put. The x axis is scaled by GH/GW to keep the figure round. The scale g k
 about 92 % of the half-height whatever the radii. The dot count follows a density walk (512 ×
 (1 + density[6:3])) but never drops below what the curve's length needs to be made out, up to
 16 384.
+
+**Flames** (families 5 and 6) are two-map *fractal flames*: an IFS whose maps are followed by a non-linear
+variation. The swirl reuses the IFS steps, so a swirled point takes three times as long as an IFS point.
+
+![A flame with one swirl: nested curls of points](images/shots/flame.jpg)
 
 All families share one multiplier and one quarter-wave sine table.
 
@@ -219,7 +226,7 @@ raises the point count when the music is louder than usual, and switches the por
 | 79 | [7:0], [15:8] | *a*, *b* (signed) |
 | 80 | [7:0], [15:8] | *c*, *d* (signed) |
 | 85 | [2:0] | motion depth of *a*..*d* (applied by the brain) |
-| 85 | [3], [4] | portrait short window; family bit 2 (mandala) |
+| 85 | [3], [4] | portrait short window; family bit 2 (mandala, flames) |
 | 89 | [1:0], [2], [3], [7:6] | family; portrait; portrait manual delay/gain; portrait low-pass |
 
 Reduced-flash mode caps the light at 96, and the flash governor removes it entirely while it is

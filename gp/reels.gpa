@@ -26,14 +26,10 @@ frame:  LDI r14, 3
         ADD r1, r1, r2
         LDI r5, 2*W
         SHL r5, r5, 8
-        LDI r6, 0               ; (into 0 .. the period from below too: m0 is whatever the program before left:
-pr0:    BGE r1, r6, pr1         ;  a negative scroll must wrap too)
-        ADD r1, r1, r5
-        JMP pr0
-pr1:    BLT r1, r5, pr2
-        SUB r1, r1, r5
-        JMP pr1
-pr2:    ST 0, r1                ; m0: the scroll (px x 256)
+        LD r6, 1
+.use drift
+        ST 0, r1                ; m0: the scroll as shown (px x 256)
+        ST 1, r3                ; m1: the amount last frame
         LDI r1, 0
         OUT U0, r1
         OUT DVC, r1
@@ -58,8 +54,7 @@ line:   IN r1, Y
         LDI r7, 0
         BEQ r6, r7, rfwd
         SUB r5, r7, r5          ; (every other reel: the other way)
-rfwd:   IN r8, P15
-        MUL r5, r5, r8, 8
+rfwd:
         LDI r9, W
         SHL r9, r9, 8           ; W x 256
         SHL r10, r9, 1          ; the mirrored period

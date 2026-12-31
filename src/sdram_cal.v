@@ -64,12 +64,12 @@ module sdram_cal #(
     endfunction
     reg [3:0]  k, run, brun = 4'd0, bstart, rstart;
     // phase sweep
-    reg [3:0]  prun [0:7];                       // per setting: its current run of passing phases
+    reg [3:0]  prun [0:7];                       // per setting: its current run of passing phases (not used at phase 0: 0)
     reg [3:0]  pst  [0:7];                       //  and where it started
     reg [3:0]  pi = 4'd0;                        // phase index being tested (0 = PH0)
     reg [2:0]  bk = 3'd0;                        // the longest run's setting
     reg        vfy = 1'b0;                       // the final test at the chosen phase
-    wire [3:0] cr = prun[try_sel];
+    wire [3:0] cr = (pi == 4'd0) ? 4'd0 : prun[try_sel];
     // a setting's result (C_READ, n_ret = 256) extends its run; the longest so far, with this result counted
     wire       bup = (NPH > 1) && !vfy && !err && (cr + 1'b1 > brun);
     wire [3:0] brun_n = bup ? cr + 1'b1 : brun;
@@ -78,7 +78,6 @@ module sdram_cal #(
     reg [4:0]  qcnt = 5'd0;                      // drain: clocks quiet in a row
     reg [3:0]  ptgt = 4'd0;                      // where the phase is walking to
     wire [3:0] pu = phase ^ 4'd8, tu = ptgt ^ 4'd8;   // (offset binary: -8 .. 7 as 0 .. 15, for the direction)
-    integer    j;
 
     always @(posedge clk) begin
         case (cs)
@@ -91,7 +90,6 @@ module sdram_cal #(
             own <= 1'b1;
             if (NPH > 1) begin
                 ptgt <= PH0; vfy <= 1'b0; brun <= 4'd0; tmr <= 17'd0; cs <= C_PH;
-                for (j = 0; j < 8; j = j + 1) prun[j] <= 4'd0;
             end
             else begin
                 n_iss <= 9'd0; gen <= 32'h1234_5678; req <= 1'b1; we <= 1'b1; cs <= C_WRITE;

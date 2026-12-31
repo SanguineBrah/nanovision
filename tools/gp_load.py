@@ -188,6 +188,109 @@ def load(b, paths, sets=None, run=True):
     return len(words), ent, rows, params
 
 
+# ---- the director's own loading (host_gp.py; gp_dir.c the same): the row program at 0, the column program right below
+# the shared END at 767, so either can be replaced while the other runs (swap_rows.gpa, swap_cols.gpa between them)
+END_AT = 767
+END, JMP = 28 << 27, 27 << 27
+
+
+def is_branch(w):
+    op = w >> 27
+    return 23 <= op <= 27 or op == 29
+
+
+def module(name):
+    """-> dict(words, region: each word's event (3 none), entry: -1 none, params, rows, table)"""
+    lines, params, table, rows = read_prog(os.path.join(GP_DIR, name + ".gpa"))
+    words, labels = assemble_full("\n".join(lines))
+    region, reg = [], 3
+    for ln in lines:
+        labs, ins = _labels_of(ln)
+        for l in labs:
+            if l in EVENTS:
+                reg = EVENTS.index(l)
+        if ins:
+            region += [reg] * (2 if ins.split()[0].upper() == "LDI" and len(assemble_full(ins)[0]) == 2 else 1)
+    assert len(region) == len(words), name
+    return dict(words=words, region=region, entry=[labels.get(e, -1) for e in EVENTS], params=params, rows=rows, table=table)
+
+
+def handlers(m, base):
+    """the program's handlers when it sits at base (-1 none)"""
+    return [base + e if e >= 0 else -1 for e in m["entry"]]
+
+
+def jump(t):
+    """a word that goes on to handler t, or ends the event"""
+    return JMP | t if t >= 0 else END
+
+
+def place(m, base, nxt=None, old=None, new=None):
+    """the module's words for base: branches moved, the ENDs jumping on to nxt's handlers (a row program's: the
+    column program's), a stand-in's targets 1000 .. filled in (old's, new's, nxt's handlers; none: the shared END)"""
+    out = []
+    for w, reg in zip(m["words"], m["region"]):
+        if is_branch(w):
+            t = w & 0x3FF
+            if t >= 1000:
+                h = (old, new, nxt)[(t - 1000) >> 2][t & 3]
+                w = (w & ~0x3FF) | (h if h >= 0 else END_AT)
+            else:
+                w = (w & ~0x3FF) | (t + base)
+        elif w == END and nxt and reg < 3:
+            w = jump(nxt[reg])
+        out.append(w)
+    return out
+
+
+def put_words(b, at, words):
+    b.write(GP_ADDR, at)
+    for w in words:
+        b.write(GP_LO, w & 0xFFFF)
+        b.write(GP_HI, w >> 16)
+
+
+def put_table(b, table, skip=None):
+    """a program's table, whole from its first index; skip: the word to leave alone"""
+    run = None
+    for i in range(min(table), max(table) + 1) if table else ():
+        if i == skip:
+            run = None
+            continue
+        if run is None:
+            b.write(GP_ADDR, A_TABLE + i)
+        run = i
+        b.write(GP_LO, table.get(i, 0))
+        b.write(GP_HI, 0)
+
+
+def load_pair(b, R, C, params):
+    """stop the engine and load the two modules (both plain on the screen: the stop does not show). FRAME alone is
+    entered: a ROW or a LINE before the program's first FRAME would run on what the old one left (the rest of that
+    frame a single picture row); start_pair, once a frame has started, enters them"""
+    cb = END_AT - len(C["words"])
+    hc = handlers(C, cb)
+    put(b, A_CTL, 0)
+    put_words(b, 0, place(R, 0, hc))
+    put_words(b, cb, place(C, cb) + [END])
+    put_table(b, R["table"] or C["table"])
+    put_params(b, {**R["params"], **C["params"], **params})
+    for e in range(3):
+        put(b, A_ENTRY + e, END_AT if e else entry_of(R, hc, e))
+
+
+def entry_of(R, hc, e):
+    return R["entry"][e] if R["entry"][e] >= 0 else hc[e] if hc[e] >= 0 else END_AT
+
+
+def start_pair(b, R, C):
+    """load_pair's second half: the first FRAME has run, ROW and LINE follow; then the row fetch"""
+    hc = handlers(C, END_AT - len(C["words"]))
+    for e in (1, 2):
+        put(b, A_ENTRY + e, entry_of(R, hc, e))
+    put(b, A_CTL, 1 | (2 if R["rows"] or C["rows"] else 0))
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("programs", nargs="*")

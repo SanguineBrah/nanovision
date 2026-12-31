@@ -92,7 +92,7 @@ module sdram_cdc #(
     assign ready = room;
     assign idle = (inflight == 5'd0);
     wire        acc = req && room;
-    async_fifo #(.W(58), .AW(3)) u_rq (
+    async_fifo #(.W(58), .AW(4)) u_rq (
         .wclk(clk), .wrst(rst), .we(acc), .wd({wm, we, addr, wdata}), .full(q_full), .afull(q_afull),
         .rclk(clk_sd), .rrst(rst_sd), .re(s_req && s_ready), .rd(q_out), .empty(q_empty));
     assign s_req = !q_empty;
